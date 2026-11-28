@@ -1,0 +1,99 @@
+"""Самопроверка: генерит тестовые исходники через ffmpeg, собирает XML и проверяет тайминги. python selfcheck.py"""
+import os
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+from PIL import Image
+
+import core
+
+tmp = tempfile.mkdtemp(prefix="slop_")
+ff = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
+for lang in ("1", "2"):
+    ch = os.path.join(tmp, "src", lang, "0")
+    os.makedirs(ch)
+    ff("-f", "lavfi", "-i", "testsrc=size=3840x2160:rate=25:duration=6", os.path.join(ch, "1.mp4"))
+    Image.new("RGB", (800, 1200), "orange").save(os.path.join(ch, "2.jpg"))
+    ff("-f", "lavfi", "-i", "testsrc=size=1280x720:rate=30:duration=4", os.path.join(ch, "3.mp4"))
+    ff("-f", "lavfi", "-i", "sine=f=220:duration=20", "-ac", "2", os.path.join(tmp, "src", lang, "озвучка.mp3"))
+mus = [os.path.join(tmp, f"m{i}.mp3") for i in range(2)]
+for m in mus:
+    ff("-f", "lavfi", "-i", "sine=f=440:duration=7", m)
+pr = os.path.join(tmp, "fx", "whoosh")
+os.makedirs(pr)
+ff("-f", "lavfi", "-i", "sine=f=880:duration=1", os.path.join(pr, "whoosh.wav"))
+
+fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
+model = core.analyze(os.path.join(tmp, "src"), list(fx))
+assert all(sh["fx"] == "whoosh" for sh in model["langs"][0]["blocks"][0]["shots"])
+out = core.export(model, mus, fx, {})
+assert len(out) == 2, out
+seq = ET.parse(out[0]).getroot().find("sequence")
+assert int(seq.findtext("duration")) == 500, seq.findtext("duration")  # 20 c озвучки × 25 к/с
+for tr in seq.iter("track"):
+    ends = [(int(c.findtext("start")), int(c.findtext("end"))) for c in tr.findall("clipitem")]
+    assert all(b[0] >= a[1] for a, b in zip(ends, ends[1:])), ("клипы налезают", ends)
+vt = seq.find("media/video").findall("track")
+assert int(vt[0].findall("clipitem")[-1].findtext("end")) == 500  # видео закрывает всю озвучку
+# 1.mp4 6c + 3.mp4 4c должны растянуться в 20 − 5 (фото) = 15 c → скорость 66.67 %
+sp = [float(p.findtext("value")) for p in seq.iter("parameter") if p.findtext("parameterid") == "speed"]
+assert all(abs(v - 66.67) < 0.5 for v in sp) and len(sp) == 2, sp
+sc = [p for p in vt[0].iter("parameter") if p.findtext("parameterid") == "scale"]
+assert abs(float(sc[0].findtext("value")) - 50) < 0.01  # 4K → Full HD
+kf = vt[1].find("clipitem").findall(".//keyframe")
+assert [float(k.findtext("value")) for k in kf] == [100.0, 108.0]
+assert len(vt) == 2 and len(seq.find("media/audio").findall("track")) == 3  # озвучка, музыка, звук переходов
+assert len(seq.find("media/audio").findall("track")[2].findall("clipitem")) == 2  # 2 склейки
+# правка: удалили фото — два видео сами растягиваются на все 20 c озвучки (6+4 → 20 = 50 %)
+lang = model["langs"][0]
+del lang["blocks"][0]["shots"][1]
+lay = core.layout(lang, 0, mus, fx, {})
+assert lay["total"] == 500 and [i["speed"] for i in lay["tracks"]["V1"]] == [50.0, 50.0], lay["tracks"]["V1"]
+assert not lay["tracks"]["V2"] and len(lay["cuts"]) == 1
+lang["blocks"][0]["shots"][1]["fx"] = ""  # склейка без перехода
+assert not core.layout(lang, 0, mus, fx, {})["tracks"]["A3"]
+# у мовы 2 музыка начинается со второго трека
+assert core.layout(model["langs"][1], 1, mus, fx, {})["tracks"]["A2"][0]["path"] == mus[1]
+# переход = одно видео со звуком внутри (засветы на чёрном): звук берётся из него же, видео — Screen
+g = os.path.join(tmp, "fx", "burn")
+os.makedirs(g)
+ff("-f", "lavfi", "-i", "color=black:size=1920x1080:duration=1.2", "-f", "lavfi", "-i", "sine=f=600:duration=1.2",
+   "-shortest", os.path.join(g, "burn.mp4"))
+fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
+assert fx["burn"]["sound"] == fx["burn"]["overlay"], fx["burn"]
+lang["blocks"][0]["shots"][1]["fx"] = "burn"
+lay = core.layout(lang, 0, mus, fx, {})
+assert len(lay["tracks"]["A3"][0]) == 1 and len(lay["tracks"]["V3"][0]) == 1
+xml = core.to_xml(lay, {}, os.path.join(tmp, "src", "_render"))
+assert xml.count("<compositemode>screen</compositemode>") == 1
+# склейку сдвинули руками: кадр держит свою длину, остальные подгоняются под остаток озвучки
+lens = core.fit([6, 5, 4], [True, False, True], 20, 5, [None, 7.0, None])
+assert abs(sum(lens) - 20) < 1e-9 and lens[1] == 7.0, lens
+assert core.fit([6, 4], [True, True], 20, 5, [12.0, 8.0]) == [12.0, 8.0]
+lang["blocks"][0]["shots"][0]["len"] = 12.0
+assert core.layout(lang, 0, mus, fx, {})["tracks"]["V1"][0]["e"] == 300  # 12 c × 25 к/с
+# прокси для превью качества ¼: 4K → 270p, кешируется
+src4k = os.path.join(tmp, "src", "1", "0", "1.mp4")
+px = core.proxy(src4k, os.path.join(tmp, "src"), 270)
+assert core.probe(px)["height"] == 270 and core.proxy(src4k, os.path.join(tmp, "src"), 270) == px
+# вкладка «Стоки» (бывший sorter.py) — без сети: Pexels подменяем
+import stocks  # noqa: E402
+fake = [{"duration": d, "video_files": [{"width": 3840, "height": 2160, "link": f"4k{d}"}, {"width": 1920, "height": 1080, "link": f"hd{d}"}]}
+        for d in (5, 20, 30)]
+stocks.search = lambda q, key: fake
+stocks.download = lambda url, path, stop=None: open(path, "w").write(url)
+mat = os.path.join(tmp, "mat")
+os.makedirs(mat)
+Image.new("RGB", (10, 10)).save(os.path.join(mat, "фото.jpg"))
+story = os.path.join(tmp, "нотебук.txt")
+open(story, "w", encoding="utf-8").write("### Вступ\n**Пошуковий запит:** `night city`\n**Файл:** фото.jpg\n**Глава 1**\n| Пошуковий запит | rain |\n")
+dst = os.path.join(tmp, "стоки")
+r = stocks.run(story, mat, dst, "k", 3, 15, 1920, log=lambda m: None)
+assert r["chapters"] == 2 and r["stocks"] == 6 and r["files"] == 1, r
+links = [open(os.path.join(dst, str(li), "0", "1.mp4")).read() for li in (1, 2, 3)]
+assert links == ["hd20", "hd30", "hd5"], links  # сначала длинные (от 15 c), не хватило — короткий; Full HD, а не 4K
+assert os.path.isfile(os.path.join(dst, "2", "0", "2.jpg")) and os.path.isfile(os.path.join(dst, "3", "1", "1.mp4"))
+assert stocks.run(story, mat, dst, "k", 3, 15, 0, log=lambda m: None)["skipped"] == 6  # повторный запуск не качает заново
+assert len(core.scan(dst)) == 3  # Сборка видит три мовы
+print("OK", out)

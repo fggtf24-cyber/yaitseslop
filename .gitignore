@@ -1,0 +1,17 @@
+# белый список: в репозиторий идёт только код. Медиа, архивы, settings.json (там ключ Pexels), presets/ — локальные
+/*
+!/.gitignore
+!/app.py
+!/core.py
+!/stocks.py
+!/update.py
+!/selfcheck.py
+!/version.txt
+!/requirements.txt
+!/README.md
+!/icon.ico
+!/icon.png
+!/Яйцеслоп.bat
+!/ui/
+!/installer/
+__pycache__/

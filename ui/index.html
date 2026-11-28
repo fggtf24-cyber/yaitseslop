@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Яйцеслоп</title>
+<script>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
+<style>
+/* визуальный язык Notion — как в Яйцерезе */
+:root, :root[data-theme="light"] {
+  --bg:#fff; --bg-side:#f7f7f5; --bg-hover:rgba(55,53,47,.06); --bg-active:rgba(55,53,47,.1); --bg-callout:#f1f1ef;
+  --bg-input:rgba(242,241,238,.6); --text:#37352f; --text-2:rgba(55,53,47,.65); --text-3:rgba(55,53,47,.45);
+  --border:rgba(55,53,47,.09); --border-strong:rgba(55,53,47,.16); --blue:#2383e2; --blue-hover:#0077d4;
+  --knob-shadow:0 1px 3px rgba(15,15,15,.25);
+  --tag-gray-bg:#e3e2e0; --tag-gray:#32302c; --tag-green-bg:#dbeddb; --tag-green:#1c3829; --tag-blue-bg:#d3e5ef; --tag-blue:#183347;
+  --tag-red-bg:#ffe2dd; --tag-red:#5d1715; --tag-yellow-bg:#fdecc8; --tag-yellow:#402c1b; --tag-purple-bg:#e8deee; --tag-purple:#412454;
+  --c-red:#d44c47; color-scheme:light;
+}
+:root[data-theme="dark"] {
+  --bg:#191919; --bg-side:#202020; --bg-hover:rgba(255,255,255,.055); --bg-active:rgba(255,255,255,.09); --bg-callout:#252525;
+  --bg-input:rgba(255,255,255,.055); --text:rgba(255,255,255,.81); --text-2:rgba(255,255,255,.46); --text-3:rgba(255,255,255,.282);
+  --border:rgba(255,255,255,.094); --border-strong:rgba(255,255,255,.14); --knob-shadow:0 1px 3px rgba(0,0,0,.5);
+  --tag-gray-bg:#373737; --tag-gray:rgba(255,255,255,.81); --tag-green-bg:#2b593f; --tag-green:rgba(255,255,255,.81);
+  --tag-blue-bg:#28456c; --tag-blue:rgba(255,255,255,.81); --tag-red-bg:#6e3630; --tag-red:rgba(255,255,255,.81);
+  --tag-yellow-bg:#89632a; --tag-yellow:rgba(255,255,255,.81); --tag-purple-bg:#492f64; --tag-purple:rgba(255,255,255,.81);
+  --c-red:#ff7369; color-scheme:dark;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg); color:var(--text); font:16px/1.5 ui-sans-serif,"Segoe UI Variable Text","Segoe UI",Helvetica,Arial,sans-serif,"Segoe UI Emoji";
+  -webkit-font-smoothing:antialiased; overflow:hidden; user-select:none; }
+button { font:inherit; color:inherit; }
+[hidden] { display:none !important; }
+::-webkit-scrollbar { width:10px; } ::-webkit-scrollbar-thumb { background:rgba(55,53,47,.16); border:2px solid var(--bg); }
+[data-theme="dark"] ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); }
+
+.app { display:grid; grid-template-columns:248px minmax(0,1fr); height:100vh; }
+.sidebar { background:var(--bg-side); display:flex; flex-direction:column; box-shadow:var(--border) -1px 0 0 0 inset; }
+.ws { display:flex; align-items:center; gap:12px; height:64px; margin:10px 10px 12px; padding:0 10px; }
+.wicon { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; font-size:24px; background:var(--bg); box-shadow:0 1px 2px rgba(15,15,15,.12); }
+.wname { font-weight:700; font-size:17px; line-height:1.2; letter-spacing:-.01em; }
+.wstat { font-size:12.5px; color:var(--text-3); display:flex; align-items:center; gap:6px; margin-top:4px; }
+.sdot { width:6px; height:6px; border-radius:50%; background:#4dab9a; }
+.wstat[data-s=busy] .sdot { background:#ffa344; animation:blink 1s infinite; }
+.wstat[data-s=error] .sdot { background:var(--c-red); }
+@keyframes blink { 50% { opacity:.3; } }
+.nav { padding:0 10px; display:flex; flex-direction:column; gap:1px; }
+.navsep { height:1px; background:var(--border); margin:9px 10px; }
+.item { display:flex; align-items:center; gap:10px; height:34px; padding:0 10px; border-radius:8px; color:var(--text-2);
+  font-weight:500; font-size:15px; cursor:pointer; transition:background .12s, color .12s; }
+.item:hover { background:var(--bg-hover); color:var(--text); }
+.item.on { background:var(--bg-active); color:var(--text); }
+.item .em { width:22px; text-align:center; font-size:16px; }
+.item .badge { margin-left:auto; font-size:12px; color:var(--text-3); }
+
+#views { overflow-y:auto; height:100vh; }
+.view { animation:viewIn .28s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes viewIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.page { max-width:860px; margin:0 auto; padding:40px 56px 120px; }
+.page-title { font-size:40px; font-weight:700; line-height:1.2; margin:0 0 6px; letter-spacing:-.01em; }
+.page-sub { color:var(--text-2); margin:4px 0 28px; }
+.section-title { font-size:1.25em; font-weight:600; margin:36px 0 8px; padding-bottom:6px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; gap:12px; }
+.section-title .btn { margin-left:auto; }
+
+.btn { height:32px; padding:0 12px; border-radius:6px; font-size:14px; font-weight:500; cursor:pointer; display:inline-flex;
+  align-items:center; gap:6px; border:0; white-space:nowrap; transition:background .12s, opacity .2s, transform .08s; }
+.btn:active:not(:disabled) { transform:scale(.98); }
+.btn-lg { height:40px; padding:0 18px; font-size:15px; }
+.btn-primary { background:var(--blue); color:#fff; box-shadow:inset 0 0 0 1px rgba(15,15,15,.1), 0 1px 2px rgba(15,15,15,.1); }
+.btn-primary:hover:not(:disabled) { background:var(--blue-hover); }
+.btn-primary:disabled { opacity:.4; cursor:default; }
+.btn-secondary { background:transparent; box-shadow:inset 0 0 0 1px var(--border-strong); }
+.btn-secondary:hover { background:var(--bg-hover); }
+.btn-ghost { background:transparent; color:var(--text-2); }
+.btn-ghost:hover { background:var(--bg-hover); color:var(--text); }
+.page-actions { display:flex; align-items:center; gap:14px; margin-top:32px; }
+.hint { color:var(--text-3); font-size:14px; }
+
+.drop-empty { border:1.5px dashed var(--border-strong); border-radius:10px; padding:36px 24px; display:flex; flex-direction:column;
+  align-items:center; gap:6px; text-align:center; cursor:pointer; transition:background .2s; }
+.drop-empty:hover { background:var(--bg-hover); }
+.drop-art { width:52px; height:52px; border-radius:12px; background:var(--bg-callout); display:grid; place-items:center; font-size:24px; margin-bottom:8px; }
+.drop-title { font-weight:600; }
+.drop-hint { color:var(--text-2); font-size:14px; margin-bottom:10px; }
+.path { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; background:var(--bg-callout); font-size:14px; }
+.path .p { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-2); direction:rtl; text-align:left; }
+
+.db { font-size:14px; margin-top:14px; }
+.db-head, .db-row { display:grid; grid-template-columns:var(--cols); align-items:center; }
+.db-head { color:var(--text-2); border-top:1px solid var(--border); border-bottom:1px solid var(--border); height:34px; }
+.db-head > div { padding:0 8px; border-right:1px solid var(--border); height:100%; display:flex; align-items:center; gap:6px; }
+.db-head > div:last-child { border-right:0; }
+.col-ico { font-size:12px; color:var(--text-3); }
+.db-row { min-height:36px; border-bottom:1px solid var(--border); transition:background .12s; animation:rowIn .25s ease both; }
+@keyframes rowIn { from { opacity:0; transform:translateY(-3px); } to { opacity:1; transform:none; } }
+.db-row:hover { background:var(--bg-hover); }
+.db-row > div { padding:6px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.db-row .name { font-weight:500; }
+.db-row .dim { color:var(--text-2); }
+.db-row .x { opacity:0; transition:opacity .12s; text-align:right; }
+.db-row:hover .x { opacity:1; }
+.db-empty { color:var(--text-3); font-size:14px; padding:10px 8px; border-bottom:1px solid var(--border); }
+.icon-btn { width:28px; height:28px; border:0; background:transparent; border-radius:4px; cursor:pointer; color:var(--text-2); }
+.icon-btn:hover { background:var(--bg-hover); color:var(--text); }
+
+.tag { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:3px; font-size:13px; white-space:nowrap; }
+.tag.gray { background:var(--tag-gray-bg); color:var(--tag-gray); } .tag.green { background:var(--tag-green-bg); color:var(--tag-green); }
+.tag.blue { background:var(--tag-blue-bg); color:var(--tag-blue); } .tag.red { background:var(--tag-red-bg); color:var(--tag-red); }
+.tag.yellow { background:var(--tag-yellow-bg); color:var(--tag-yellow); } .tag.purple { background:var(--tag-purple-bg); color:var(--tag-purple); }
+
+.set-row { display:flex; align-items:center; gap:16px; padding:10px 8px; margin:0 -8px; border-radius:6px; transition:background .12s; }
+.set-row:hover { background:var(--bg-hover); }
+.set-text { flex:1; min-width:0; }
+.set-label { font-size:14px; font-weight:500; }
+.set-desc { font-size:12px; color:var(--text-2); margin-top:1px; line-height:1.4; }
+.switch { width:30px; height:18px; border-radius:44px; background:rgba(135,131,120,.3); position:relative; flex:none; cursor:pointer; transition:background .2s; }
+[data-theme="dark"] .switch { background:rgba(202,204,206,.2); }
+.switch::after { content:""; position:absolute; width:14px; height:14px; border-radius:50%; background:#fff; top:2px; left:2px;
+  transition:transform .2s cubic-bezier(.3,.7,.3,1); box-shadow:var(--knob-shadow); }
+.switch.on { background:var(--blue); } .switch.on::after { transform:translateX(12px); }
+.num { display:inline-flex; align-items:center; gap:6px; color:var(--text-2); font-size:13px; }
+.num input { width:72px; height:28px; border:0; border-radius:4px; padding:0 8px; font:inherit; font-size:14px; color:var(--text);
+  background:var(--bg-input); box-shadow:inset 0 0 0 1px var(--border); text-align:right; outline:none; }
+.num input:focus { box-shadow:inset 0 0 0 1px var(--blue), 0 0 0 3px rgba(35,131,226,.2); }
+
+.callout { display:flex; gap:10px; padding:14px 16px; border-radius:8px; background:var(--bg-callout); font-size:14px; line-height:1.5; }
+.callout .emoji { font-size:18px; line-height:1.2; }
+.callout.warn { background:var(--tag-yellow-bg); color:var(--tag-yellow); }
+.callout.err { background:var(--tag-red-bg); color:var(--tag-red); }
+.log { margin-top:18px; font:12.5px/1.6 ui-monospace,Consolas,monospace; color:var(--text-2); white-space:pre-wrap; max-height:260px; overflow:auto;
+  background:var(--bg-callout); border-radius:8px; padding:12px 14px; user-select:text; }
+.layers { display:grid; grid-template-columns:52px 1fr; gap:4px 12px; font-size:14px; color:var(--text-2); margin-top:4px; }
+.layers b { color:var(--text); font-weight:600; }
+
+/* ---------- таймлайн (цвета дорожек как в Яйцерезе) ---------- */
+:root { --trk-video:#7aa7d6; --trk-video-sel:#3f7fc4; --trk-photo:#b49ad6; --trk-ovl:#f2c9a6; --trk-voice:#7fbf95;
+  --trk-music:#9fc5c0; --trk-sfx:#f3d38b; --trk-lane:rgba(55,53,47,.035); --trk-label:rgba(20,20,20,.85); }
+:root[data-theme="dark"] { --trk-video:#3b6b9a; --trk-video-sel:#5c93cc; --trk-photo:#5f4a86; --trk-ovl:#7a4f2a; --trk-voice:#2f6b47;
+  --trk-music:#2f5e5a; --trk-sfx:#8a6a26; --trk-lane:rgba(255,255,255,.025); --trk-label:rgba(255,255,255,.9); }
+.wide { padding:24px 32px 80px; }
+.tl-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+.tl-head .page-title { font-size:30px; margin:0 12px 0 0; }
+.tl-head .sp { flex:1; }
+.stats { color:var(--text-2); font-size:14px; margin-bottom:14px; }
+.seg { display:inline-flex; background:var(--bg-input); border-radius:6px; padding:2px; gap:2px; box-shadow:inset 0 0 0 1px var(--border); }
+.seg button { border:0; background:transparent; padding:2px 10px; border-radius:4px; font-size:13px; cursor:pointer; color:var(--text-2); }
+.seg button.on { background:var(--bg); color:var(--text); box-shadow:0 1px 2px rgba(15,15,15,.12), 0 0 0 1px var(--border); }
+[data-theme="dark"] .seg button.on { background:#2f2f2f; }
+.tl { display:grid; grid-template-columns:52px minmax(0,1fr); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.tl-labels { background:var(--bg-side); border-right:1px solid var(--border); }
+.tl-labels div { display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600; color:var(--text-2); border-bottom:1px solid var(--border); }
+.tl-scroll { overflow-x:auto; overflow-y:hidden; position:relative; }
+.tl-inner { position:relative; }
+.row { position:relative; border-bottom:1px solid var(--border); background:var(--trk-lane); }
+.ruler { background:var(--bg); cursor:default; }
+.tick { position:absolute; top:0; bottom:0; border-left:1px solid var(--border-strong); font-size:11px; color:var(--text-3); padding:3px 0 0 4px; white-space:nowrap; }
+.clip { position:absolute; top:3px; bottom:3px; border-radius:4px; overflow:hidden; font-size:12.5px; line-height:1.25; color:var(--trk-label);
+  padding:3px 5px; white-space:nowrap; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); background-repeat:repeat-x; background-size:auto 100%; }
+.clip .cn { background:rgba(0,0,0,.35); color:#fff; border-radius:3px; padding:0 4px; display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.clip .sp { background:rgba(0,0,0,.55); color:#fff; border-radius:3px; padding:0 4px; margin-left:3px; }
+.clip .sp.bad { background:#d44c47; }
+.k-video { background-color:var(--trk-video); } .k-photo, .k-top { background-color:var(--trk-photo); } .k-ovl { background-color:var(--trk-ovl); }
+.k-voice { background-color:var(--trk-voice); } .k-music { background-color:var(--trk-music); } .k-sfx { background-color:var(--trk-sfx); }
+.k-voice .cn, .k-music .cn, .k-sfx .cn, .k-ovl .cn { background:transparent; color:var(--trk-label); padding:0; }
+.clip.shot { cursor:grab; }
+.clip.sel { box-shadow:inset 0 0 0 2px var(--blue), 0 0 0 1px var(--blue); z-index:2; }
+.clip.drag { opacity:.85; z-index:5; cursor:grabbing; box-shadow:0 6px 18px rgba(0,0,0,.3), inset 0 0 0 2px var(--blue); }
+.drop-line { position:absolute; top:0; bottom:0; width:2px; background:var(--blue); z-index:6; pointer-events:none; }
+.cut { position:absolute; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; transform:rotate(45deg); border-radius:2px; cursor:pointer;
+  background:var(--trk-sfx); box-shadow:0 0 0 1px rgba(0,0,0,.25); z-index:3; }
+.cut.roll { cursor:col-resize; }
+.cut.none { background:var(--bg); box-shadow:inset 0 0 0 1.5px var(--text-3); }
+.cut.sel { box-shadow:0 0 0 2px var(--blue); }
+/* край кадра на V1 — тащи, чтобы сдвинуть склейку (roll) */
+.trim { position:absolute; top:0; bottom:0; width:14px; margin-left:-7px; cursor:col-resize; z-index:4; }
+.trim::after { content:""; position:absolute; left:6px; top:3px; bottom:3px; width:2px; border-radius:1px; background:var(--blue); opacity:0; transition:opacity .12s; }
+.trim:hover::after, .trim.on::after { opacity:1; }
+.trim-tip { position:absolute; top:3px; transform:translateX(-50%); background:#2f2f2f; color:#fff; font-size:12px; padding:2px 8px; border-radius:5px;
+  z-index:9; pointer-events:none; white-space:nowrap; }
+.vol { display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--text-2); margin-right:6px; }
+.vol input { width:130px; accent-color:var(--blue); }
+.vol span { min-width:92px; font-variant-numeric:tabular-nums; }
+.kb { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:60%; }
+.kb kbd { display:inline-flex; gap:6px; align-items:center; font-size:12.5px; padding:4px 7px; }
+.kb kbd span { cursor:pointer; color:var(--text-3); } .kb kbd span:hover { color:var(--c-red); }
+.kb .wait { color:var(--blue); font-size:13px; }
+.insp { margin-top:14px; display:flex; gap:16px; align-items:center; padding:12px 14px; border-radius:8px; background:var(--bg-callout); font-size:14px; min-height:68px; }
+.insp img { height:56px; border-radius:4px; }
+.insp .grow { flex:1; min-width:0; }
+.insp .t { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.insp .d { color:var(--text-2); font-size:13px; }
+.insp select { height:30px; border-radius:6px; border:0; padding:0 8px; font:inherit; font-size:14px; color:var(--text); background:var(--bg);
+  box-shadow:inset 0 0 0 1px var(--border-strong); outline:none; }
+.keys { color:var(--text-3); font-size:12.5px; margin-top:8px; }
+kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding:3px 6px; border-radius:5px; background:var(--bg);
+  box-shadow:var(--border-strong) 0 0 0 1px inset, 0 1px 0 var(--border-strong); }
+/* ---------- плеер ---------- */
+.pl { display:grid; grid-template-columns:minmax(320px,560px) minmax(0,1fr); gap:20px; margin-bottom:16px; align-items:start; }
+.stage { position:relative; aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden; box-shadow:0 0 0 1px var(--border); }
+.stage video, .stage .lay { position:absolute; inset:0; width:100%; height:100%; }
+.stage video { object-fit:cover; opacity:0; }
+#ov { mix-blend-mode:screen; }  /* засветы на чёрном — как Screen в Premiere */
+#pBg { background-size:cover; background-position:center; transform:scale(1.1); }
+#pTopWrap { display:flex; align-items:center; justify-content:center; }
+.stage-empty { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.4); font-size:14px; }
+.tc { font:600 30px/1 ui-monospace,Consolas,monospace; letter-spacing:-.02em; }
+.tc span { color:var(--text-3); font-size:16px; font-weight:500; }
+.transport { display:flex; gap:8px; margin:14px 0 12px; flex-wrap:wrap; align-items:center; }
+.transport .seg { margin-left:6px; }
+.pl .insp { margin-top:0; flex-wrap:wrap; }
+.ph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#e5484d; z-index:8; pointer-events:none; }
+.ph::before { content:""; position:absolute; top:0; left:-5px; border:6px solid transparent; border-top-color:#e5484d; }
+.ruler { cursor:ew-resize; }
+.dcard { margin:8px 12px 10px; padding:14px; border-radius:14px; background:var(--bg); box-shadow:var(--border) 0 0 0 1px inset, 0 1px 2px rgba(15,15,15,.03); }
+.dcard .dtop { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13.5px; }
+.dsub { margin-top:6px; font-size:12px; color:var(--text-2); line-height:1.45; max-height:90px; overflow:hidden; white-space:pre-line; }
+.ver { font-size:12px; color:var(--text-3); padding:0 22px 14px; }
+.toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2f2f2f; color:#fff; padding:9px 16px; border-radius:8px;
+  font-size:14px; box-shadow:0 6px 24px rgba(0,0,0,.3); z-index:99; animation:viewIn .2s both; }
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="ws">
+    <div class="wicon">🥚</div>
+    <div><div class="wname">Яйцеслоп</div><div class="wstat" id="wstat"><span class="sdot"></span><span id="wstatText">Готов</span></div></div>
+  </div>
+  <nav class="nav">
+    <div class="item" data-go="stocks"><span class="em">📥</span><span>Стоки</span><span class="badge" id="bStock"></span></div>
+    <div class="item on" data-go="build"><span class="em">🎬</span><span>Сборка</span><span class="badge" id="bLangs"></span></div>
+    <div class="item" data-go="timeline"><span class="em">🎞️</span><span>Таймлайн</span><span class="badge" id="bTl"></span></div>
+    <div class="item" data-go="music"><span class="em">🎵</span><span>Музыка</span><span class="badge" id="bMusic"></span></div>
+    <div class="item" data-go="fx"><span class="em">✨</span><span>Переходы</span><span class="badge" id="bFx"></span></div>
+    <div class="navsep"></div>
+    <div class="item" data-go="settings"><span class="em">⚙️</span><span>Настройки</span></div>
+  </nav>
+  <div style="flex:1"></div>
+  <div class="dcard" id="updCard" hidden>
+    <div class="dtop">⬆️ <span id="updTitle"></span></div>
+    <div class="dsub" id="updNotes"></div>
+    <button class="btn btn-primary" id="updBtn" style="margin-top:10px;width:100%;justify-content:center"></button>
+  </div>
+  <div class="ver" id="ver"></div>
+</aside>
+
+<main id="views">
+  <!-- Стоки (бывший sorter.py) -->
+  <section class="view page" id="view-stocks" hidden>
+    <h1 class="page-title">Стоки</h1>
+    <p class="page-sub">По нотбуку раскладывает <b>мова / глава / 1.mp4, 2.jpg…</b>: «Пошуковий запит» — сток с Pexels (у каждой мовы свой вариант),
+      «Файл» — копия из материалов. Уже скачанное при повторном запуске пропускается.</p>
+    <h2 class="section-title">Откуда и куда</h2>
+    <div class="set-row"><div class="set-text"><div class="set-label">Нотбук</div><div class="set-desc" id="stStory"></div></div>
+      <button class="btn btn-secondary" data-stpick="story">Выбрать файл</button></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Материалы справы</div><div class="set-desc" id="stMaterials"></div></div>
+      <button class="btn btn-secondary" data-stpick="materials">Выбрать папку</button></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Куда качать стоки</div><div class="set-desc" id="stOut"></div></div>
+      <button class="btn btn-secondary" data-stpick="out">Выбрать папку</button></div>
+    <h2 class="section-title">Параметры</h2>
+    <div class="set-row"><div class="set-text"><div class="set-label">Ключ Pexels</div><div class="set-desc">pexels.com/api — хранится только в settings.json на этом компе</div></div>
+      <label class="num"><input type="password" data-st="pexels_key" style="width:260px;text-align:left" autocomplete="off" spellcheck="false"></label></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Количество мов</div><div class="set-desc">Сколько вариантов ролика — у каждой свои стоки</div></div>
+      <label class="num"><input type="number" min="1" step="1" data-st="stock_langs"><span style="width:24px"></span></label></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Минимальная длина стока</div><div class="set-desc">Короче берутся, только если длинных не хватило</div></div>
+      <label class="num"><input type="number" min="0" step="1" data-st="stock_min"><span style="width:24px">с</span></label></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Качество стоков</div><div class="set-desc">4K весит в разы больше и тормозит превью, а в Premiere всё равно ляжет в Full HD</div></div>
+      <div class="insp" style="margin:0;padding:0;min-height:0;background:none"><select data-st="stock_max_w">
+        <option value="1920">до Full HD</option><option value="1280">до 720p</option><option value="0">максимальное (4K)</option></select></div></div>
+    <div class="page-actions">
+      <button class="btn btn-primary btn-lg" id="stockBtn">📥 Скачать стоки</button>
+      <button class="btn btn-secondary btn-lg" id="stockStop" hidden>⏹ Стоп</button>
+      <span class="hint" id="stockHint"></span>
+    </div>
+    <div class="result" style="margin-top:20px" hidden></div>
+    <div class="log" hidden></div>
+  </section>
+
+  <!-- Сборка -->
+  <section class="view page" id="view-build">
+    <h1 class="page-title">Сборка</h1>
+    <p class="page-sub">Стоки и фото из папок — на таймлайн под озвучку, с музыкой и переходами. На выходе XML для Premiere Pro.</p>
+
+    <div class="drop-empty" id="rootEmpty" data-act="pick_root">
+      <div class="drop-art">📁</div>
+      <div class="drop-title">Выбери папку с мовами</div>
+      <div class="drop-hint">«Готові папки» из sorter.py: <b>мова / глава / 1.mp4, 2.jpg…</b><br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой 📁 в строке мовы.</div>
+      <button class="btn btn-secondary">Выбрать папку</button>
+    </div>
+    <div id="rootBox" hidden>
+      <div class="path"><span>📁</span><span class="p" id="rootPath"></span><button class="btn btn-ghost" data-act="pick_root">Сменить</button></div>
+      <div class="db" style="--cols:minmax(0,1fr) 80px 80px 80px 260px">
+        <div class="db-head"><div><span class="col-ico">Aa</span>Мова</div><div><span class="col-ico">#</span>Глав</div>
+          <div><span class="col-ico">#</span>Стоков</div><div><span class="col-ico">#</span>Фото</div><div><span class="col-ico">◉</span>Озвучка</div></div>
+        <div id="langRows"></div>
+      </div>
+    </div>
+
+    <h2 class="section-title">Что получится</h2>
+    <div class="layers">
+      <b>V3+</b><span>оверлеи переходов (если есть в пресете)</span>
+      <b>V2</b><span>фото с тенью + медленный наезд двумя линейными ключами</span>
+      <b>V1</b><span>стоки (скорость под озвучку, скейл под Full HD) и размытый тёмный дубль фото</span>
+      <b>A1</b><span>озвучка</span><b>A2</b><span>музыка по очереди со вкладки «Музыка»</span><b>A3+</b><span>звуки переходов на каждой склейке</span>
+    </div>
+
+    <div class="page-actions">
+      <button class="btn btn-primary btn-lg" id="buildBtn" disabled>Собрать таймлайн</button>
+      <button class="btn btn-secondary btn-lg" id="openTlBtn" data-go="timeline" hidden>Открыть сохранённый монтаж</button>
+      <span class="hint" id="buildHint"></span>
+    </div>
+    <div class="result" style="margin-top:20px" hidden></div>
+    <div class="log" hidden></div>
+  </section>
+
+  <!-- Таймлайн -->
+  <section class="view wide" id="view-timeline" hidden>
+    <div class="drop-empty" id="tlEmpty" data-go="build" style="margin-top:40px">
+      <div class="drop-art">🎞️</div><div class="drop-title">Таймлайна пока нет</div>
+      <div class="drop-hint">Выбери папку и нажми «Собрать таймлайн» на вкладке «Сборка»</div>
+      <button class="btn btn-secondary">К сборке</button>
+    </div>
+    <div id="tlBox" hidden>
+      <div class="tl-head">
+        <h1 class="page-title">Таймлайн</h1>
+        <div class="seg" id="langSeg"></div>
+        <div class="sp"></div>
+        <label class="vol" title="Громкость музыки на A2 — и в превью, и в экспорте">🎵 Музыка<input type="range" id="musVol" min="0" max="100" step="1"><span id="musVolV"></span></label>
+        <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z">↶ Отменить</button>
+        <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этой мовы">🎲 Переходы</button>
+        <button class="btn btn-ghost" id="zoomOut" title="Зум −">−</button><button class="btn btn-ghost" id="zoomIn" title="Зум +">＋</button>
+        <button class="btn btn-ghost" id="fitBtn" title="Вписать весь ролик">⤢ Вписать</button>
+        <button class="btn btn-primary" id="exportBtn">Экспорт в Premiere</button>
+      </div>
+      <div class="stats" id="tlStats"></div>
+      <div class="pl">
+        <div class="stage" id="stage">
+          <video id="dA" muted preload="auto" playsinline></video><video id="dB" muted preload="auto" playsinline></video>
+          <div class="lay" id="pBg" hidden></div><div class="lay" id="pTopWrap" hidden><img id="pTop" alt=""></div>
+          <video id="ov" muted preload="auto" playsinline></video>
+          <div class="stage-empty" id="stEmpty" hidden>нет кадра</div>
+        </div>
+        <div>
+          <div class="tc" id="tc"></div>
+          <div class="transport">
+            <button class="btn btn-secondary" id="toStart" title="Home">⏮</button>
+            <button class="btn btn-secondary" id="prevCut" title="К предыдущей склейке">⇤</button>
+            <button class="btn btn-primary" id="playBtn" title="Пробел">▶ Play</button>
+            <button class="btn btn-secondary" id="nextCut" title="К следующей склейке">⇥</button>
+            <div class="seg" id="qSeg" title="Качество превью, как в After Effects: ½ ⅓ ¼ играют лёгкие прокси вместо исходников (на экспорт не влияет)">
+              <button data-q="1">Полное</button><button data-q="2">½</button><button data-q="3">⅓</button><button data-q="4">¼</button></div>
+          </div>
+          <div class="insp" id="insp"></div>
+        </div>
+      </div>
+      <audio id="aV" preload="auto"></audio><audio id="aM" preload="auto"></audio>
+      <div class="tl"><div class="tl-labels" id="tlLabels"></div><div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner"></div></div></div>
+      <div class="keys" id="keysHint"></div>
+      <div class="result" style="margin-top:16px" hidden></div>
+      <div class="log" hidden></div>
+    </div>
+  </section>
+
+  <!-- Музыка -->
+  <section class="view page" id="view-music" hidden>
+    <h1 class="page-title">Музыка</h1>
+    <p class="page-sub">Треки идут подложкой друг за другом в этом порядке, пока не закончится озвучка.</p>
+    <div class="drop-empty" id="musicEmpty" data-act="pick_music">
+      <div class="drop-art">🎵</div><div class="drop-title">Выбери папку с музыкой</div>
+      <div class="drop-hint">mp3, wav, m4a, flac, ogg</div><button class="btn btn-secondary">Выбрать папку</button>
+    </div>
+    <div id="musicBox" hidden>
+      <div class="path"><span>🎵</span><span class="p" id="musicPath"></span><button class="btn btn-ghost" data-act="pick_music">Сменить</button></div>
+      <h2 class="section-title">Порядок<button class="btn btn-primary" data-act="shuffle">🎲 Перемешать</button></h2>
+      <div class="db" style="--cols:48px minmax(0,1fr)"><div id="musicRows"></div></div>
+    </div>
+  </section>
+
+  <!-- Переходы -->
+  <section class="view page" id="view-fx" hidden>
+    <h1 class="page-title">Переходы</h1>
+    <p class="page-sub">Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится случайный пресет, по центру склейки.</p>
+    <div class="callout"><span class="emoji">💡</span><span>«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе.
+Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом <b>Screen</b>: чёрное становится прозрачным.</span></div>
+    <h2 class="section-title">Пресеты<button class="btn btn-primary" data-act="import_preset">＋ Импорт</button></h2>
+    <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 110px 40px">
+      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico">♪</span>Звук</div><div><span class="col-ico">▣</span>Оверлей</div><div></div></div>
+      <div id="fxRows"></div>
+    </div>
+  </section>
+
+  <!-- Настройки -->
+  <section class="view page" id="view-settings" hidden>
+    <h1 class="page-title">Настройки</h1>
+    <p class="page-sub">Сохраняются сами.</p>
+    <div id="settings"></div>
+    <h2 class="section-title">Горячие клавиши<button class="btn btn-secondary" id="keysReset">Как в Premiere</button></h2>
+    <p class="hint" style="margin:0 0 6px">＋ — добавить клавишу (нажми сочетание, Esc — отмена), × — убрать. Работают на вкладке «Таймлайн».</p>
+    <div id="keysBox"></div>
+  </section>
+</main>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SETTINGS = [
+  ['Таймлайн'],
+  ['fps', 'Кадров в секунду', 'Частота последовательности', 'к/с', 1],
+  ['photo_sec', 'Длина фото', 'Фото держат эту длину, стоки ускоряются/замедляются, чтобы закрыть озвучку', 'с', .5],
+  ['Фото'],
+  ['photo_size', 'Размер фото', 'Сколько кадра занимает фото поверх фона', '%', 1],
+  ['zoom', 'Наезд', 'Насколько фото увеличивается за время клипа', '%', .5],
+  ['shadow', 'Тень', 'Непрозрачность тени под фото', '%', 5],
+  ['blur', 'Блюр фона', 'Радиус размытия дубля под фото', 'px', 5],
+  ['darken', 'Затемнение фона', '', '%', 5],
+  ['Музыка'],
+  ['music_level', 'Громкость музыки', '100 = как в файле', '%', 5],
+  ['music_per_lang', 'Своя очередь для каждой мовы', 'Мова 2 начинает со второго трека, мова 3 — с третьего… чтобы ролики не совпадали'],
+];
+// горячие клавиши: по умолчанию как в Premiere Pro (Windows); свои — в настройках, хранятся в settings.keys
+const ACTIONS = [
+  ['play', 'Play / пауза', ['Space']],
+  ['shuttleR', 'Играть назад (ещё раз — быстрее)', ['J']], ['stop', 'Стоп', ['K']], ['shuttleF', 'Играть вперёд (ещё раз — быстрее)', ['L']],
+  ['frameB', 'Кадр назад', ['Left']], ['frameF', 'Кадр вперёд', ['Right']],
+  ['frameB5', '5 кадров назад', ['Shift+Left']], ['frameF5', '5 кадров вперёд', ['Shift+Right']],
+  ['prevEdit', 'К предыдущей склейке', ['Up']], ['nextEdit', 'К следующей склейке', ['Down']],
+  ['start', 'В начало', ['Home']], ['end', 'В конец', ['End']],
+  ['nudgeL', 'Переставить кадр влево', ['Alt+Left']], ['nudgeR', 'Переставить кадр вправо', ['Alt+Right']],
+  ['del', 'Удалить кадр', ['Delete', 'Shift+Delete', 'Backspace']],
+  ['extend', 'Склейку к плейхеду (Extend Edit)', ['E']],
+  ['fx', 'Переход на склейку', ['Ctrl+D']],
+  ['undo', 'Отменить', ['Ctrl+Z']], ['redo', 'Вернуть', ['Ctrl+Shift+Z', 'Ctrl+Y']],
+  ['zoomIn', 'Зум +', ['=', 'NumpadAdd']], ['zoomOut', 'Зум −', ['-', 'NumpadSubtract']], ['fit', 'Вписать весь ролик', ['\\']],
+  ['deselect', 'Снять выделение', ['Escape']],
+];
+const CODES = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Equal: '=', Minus: '-', Backslash: '\\',
+  BracketLeft: '[', BracketRight: ']', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Backquote: '`' };
+const PRETTY = { Left: '←', Right: '→', Up: '↑', Down: '↓', Space: 'Пробел', Delete: 'Del', Backspace: '⌫', Escape: 'Esc', NumpadAdd: 'Num +', NumpadSubtract: 'Num −' };
+// по e.code, а не e.key — чтобы J/K/L работали и на русской раскладке
+const combo = e => ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key) ? null : [e.ctrlKey || e.metaKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '',
+  e.shiftKey ? 'Shift' : '', CODES[e.code] || e.code.replace(/^(Key|Digit)/, '')].filter(Boolean).join('+');
+const pretty = c => c.split('+').map(k => PRETTY[k] || k).join(' + ');
+const binds = id => (S && S.settings.keys && S.settings.keys[id]) || ACTIONS.find(a => a[0] === id)[2];
+let S = null, api = null, REBIND = null;
+let MODEL = null, CUR = 0, LAY = null, PPS = 0, SEL = null, UNDO = [], REDO = [], THUMBS = {};
+const base = p => p.split(/[\\/]/).pop();
+const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
+
+function go(v) {
+  document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.go === v));
+  document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'view-' + v);
+  if (v !== 'timeline') pause();
+  if (v === 'timeline' && MODEL) commit(false);  // настройки/музыка/пресеты могли поменяться
+}
+function status(t, s) { $('#wstatText').textContent = t; $('#wstat').dataset.s = s || ''; }
+
+function render(st) {
+  S = st;
+  if (st.model && !MODEL) setModel(st.model);
+  $('#rootEmpty').hidden = !!st.root; $('#rootBox').hidden = !st.root;
+  $('#rootPath').textContent = st.root;
+  $('#langRows').innerHTML = st.langs.length ? st.langs.map(l => `<div class="db-row"><div class="name">🌐 ${esc(l.name)}</div>
+    <div class="dim">${l.chapters}</div><div class="dim">${l.videos}</div><div class="dim">${l.photos}</div>
+    <div style="display:flex;align-items:center;gap:6px" title="${esc(l.voice_dir || '')}">
+      ${l.voice ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${esc(l.voice)}</span>` : '<span class="tag red">нет</span>'}
+      <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">📁 ${l.voice_dir ? esc(base(l.voice_dir)) : 'Озвучка'}</button>
+      ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="Отвязать папку озвучки">✕</button>` : ''}</div></div>`).join('')
+    : `<div class="db-empty">${st.root_audio ? 'Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (мова / глава / 1.mp4…), а озвучку подключи кнопкой 📁 в строке мовы.'
+      : 'Тут нет папок «мова / глава / 1.mp4…»'}</div>`;
+  $('#musicEmpty').hidden = !!st.music_dir; $('#musicBox').hidden = !st.music_dir;
+  $('#musicPath').textContent = st.music_dir;
+  $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
+    || '<div class="db-empty">В папке нет аудио</div>';
+  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row"><div class="name">✨ ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
+    <div>${p.overlay ? '<span class="tag purple">есть</span>' : '<span class="tag gray">нет</span>'}</div>
+    <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">✕</button></div></div>`).join('')
+    || '<div class="db-empty">Пока пусто — склейки будут без звуков</div>';
+  $('#bLangs').textContent = st.langs.length || ''; $('#bMusic').textContent = st.music.length || ''; $('#bFx').textContent = st.presets.length || '';
+  const noVoice = st.langs.filter(l => !l.voice).length;
+  $('#buildBtn').disabled = !st.langs.length;
+  $('#buildBtn').textContent = MODEL ? 'Собрать заново' : 'Собрать таймлайн';
+  $('#openTlBtn').hidden = !MODEL;
+  $('#buildHint').textContent = !st.langs.length ? 'Сначала выбери папку' : [
+    `${st.langs.length} мов`, st.music.length ? `${st.music.length} треков` : 'без музыки',
+    st.presets.length ? `${st.presets.length} переходов` : 'без переходов', noVoice ? `⚠ без озвучки: ${noVoice}` : ''].filter(Boolean).join(' · ');
+  if (!$('#settings').children.length) renderSettings();
+  renderStock();
+}
+function renderStock() {
+  const k = S.stock, path = (p, hint) => p ? esc(p) : `<span style="color:var(--text-3)">${hint}</span>`;
+  $('#stStory').innerHTML = path(k.stock_story, 'не выбран — .txt со строками «Глава…», «Пошуковий запит: …», «Файл: …»');
+  $('#stMaterials').innerHTML = path(k.stock_materials, 'не выбрана — тогда строки «Файл» пропустятся');
+  $('#stOut').innerHTML = path(k.stock_out, 'не выбрана — сюда лягут папки мов 1, 2, 3…');
+  document.querySelectorAll('[data-st]').forEach(i => { if (document.activeElement !== i) i.value = k[i.dataset.st]; });
+  const miss = [!k.stock_story && 'нотбук', !k.stock_out && 'папку для стоков', !k.pexels_key && 'ключ Pexels'].filter(Boolean);
+  $('#stockHint').textContent = miss.length ? 'Укажи ' + miss.join(', ') : `${k.stock_langs} мов → ${base(k.stock_out)}`;
+  $('#bStock').textContent = k.stock_out ? '✓' : '';
+}
+function onStocks(r) {
+  busy(false); $('#stockStop').hidden = true;
+  showResult(`<div class="callout"><span class="emoji">✅</span><div><b>Готово: ${r.chapters} глав, скачано стоков ${r.stocks}, файлов из материалов ${r.files}.</b>
+    ${r.skipped ? `Уже было скачано: ${r.skipped}. ` : ''}${r.missing ? `<br>⚠ Не нашлось в материалах: ${r.missing} — см. лог.` : ''}<br>
+    <button class="btn btn-primary" style="margin-top:10px" data-useroot="${esc(r.dir)}">Открыть в «Сборке»</button>
+    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button></div></div>`);
+}
+
+function renderSettings() {
+  $('#settings').innerHTML = SETTINGS.map(([k, label, desc, unit, step]) => !label ? `<h2 class="section-title">${k}</h2>`
+    : `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div>${desc ? `<div class="set-desc">${desc}</div>` : ''}</div>
+      ${unit === undefined ? `<div class="switch${S.settings[k] ? ' on' : ''}" data-sw="${k}"></div>`
+        : `<label class="num"><input type="number" step="${step}" min="0" data-k="${k}" value="${S.settings[k]}"><span style="width:24px">${unit}</span></label>`}</div>`).join('');
+  renderKeys();
+}
+function renderKeys() {
+  $('#keysBox').innerHTML = ACTIONS.map(([id, label]) => `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div></div>
+    <div class="kb">${binds(id).map((c, i) => `<kbd>${esc(pretty(c))}<span data-unbind="${id}" data-i="${i}" title="Убрать">×</span></kbd>`).join('')}
+    ${REBIND === id ? '<span class="wait">нажми сочетание…</span>' : `<button class="icon-btn" data-bind="${id}" title="Добавить клавишу">＋</button>`}</div></div>`).join('');
+}
+function saveKeys(edit) {  // edit(map) правит полную раскладку {действие: [сочетания]}
+  const m = Object.fromEntries(ACTIONS.map(([id]) => [id, [...binds(id)]]));
+  if (edit) edit(m);
+  S.settings.keys = edit ? m : {};
+  api.set('keys', S.settings.keys);
+  renderKeys(); if (LAY) keysHint();
+}
+document.addEventListener('keydown', e => {  // перехват сочетания для переназначения — раньше всех остальных обработчиков
+  if (!REBIND) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const id = REBIND, c = e.key === 'Escape' ? null : combo(e);
+  if (e.key === 'Escape') { REBIND = null; return renderKeys(); }
+  if (!c) return;
+  REBIND = null;
+  const was = ACTIONS.find(([a]) => a !== id && binds(a).includes(c));
+  saveKeys(m => { for (const a in m) m[a] = m[a].filter(x => x !== c); m[id].push(c); });
+  if (was) toast(`${pretty(c)} снято с «${was[1]}»`);
+}, true);
+
+// ---------------------------------------------------------------- модель и правки
+async function setModel(m) {
+  pause(); MODEL = m; CUR = 0; SEL = null; UNDO = []; REDO = []; PPS = 0; PH = 0;
+  $('#tlEmpty').hidden = true; $('#tlBox').hidden = false;
+  $('#bTl').textContent = '●';
+  const paths = [...new Set(m.langs.flatMap(l => l.blocks.flatMap(b => b.shots.map(s => s.path))))];
+  THUMBS = {};
+  await commit(false);
+  // blob: вместо data: — иначе каждая перерисовка (зум!) заново парсит мегабайты base64 в style
+  for (const [p, d] of Object.entries(await api.thumbs(paths)))
+    THUMBS[p] = await fetch(d).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => d);
+  drawTimeline();
+  setQuality(S.settings.preview_q);
+}
+const lang = () => MODEL.langs[CUR];
+const shot = sel => lang().blocks[sel.bi].shots[sel.si];
+
+async function commit(undoable = true, prev = null) {
+  if (undoable) UNDO.push(prev);
+  try {
+    LAY = await api.edit(MODEL, CUR);
+  } catch (e) {
+    toast('Ошибка: ' + (e.message || e));
+    if (undoable) { MODEL = JSON.parse(UNDO.pop()); LAY = await api.edit(MODEL, CUR); }
+  }
+  if (!PPS) fitZoom();
+  sfxPreload();
+  drawTimeline();
+}
+function change(fn) {  // любая правка: снимок для Ctrl+Z → правка → пересчёт
+  const prev = JSON.stringify(MODEL);
+  if (fn() === false) return;
+  REDO = [];
+  commit(true, prev);
+}
+function undo() {
+  if (!UNDO.length) return toast('Отменять нечего');
+  REDO.push(JSON.stringify(MODEL));
+  MODEL = JSON.parse(UNDO.pop()); SEL = null; commit(false);
+}
+function redo() {
+  if (!REDO.length) return toast('Возвращать нечего');
+  UNDO.push(JSON.stringify(MODEL));
+  MODEL = JSON.parse(REDO.pop()); SEL = null; commit(false);
+}
+// ---- склейки: roll — граница двух соседних кадров одной главы едет, сумма длин не меняется, озвучка не плывёт
+const MINF = () => Math.max(2, Math.round(LAY.fps * .2));
+function trimInfo(ci) {
+  const c = LAY.cuts[ci]; if (!c) return null;
+  const V = LAY.tracks.V1, j = V.findIndex(i => i.bi === c.bi && i.si === c.si), p = V[j - 1], n = V[j];
+  if (!p || p.bi !== c.bi) return null;  // граница главы: дальше другая озвучка
+  return { c, p, n, lo: p.s + MINF(), hi: n.e - MINF() };
+}
+function rollCut(ci, t) {
+  const T = trimInfo(ci);
+  if (!T) return toast('Это граница главы — тут начинается другая озвучка, её склейку не двигаем');
+  t = Math.round(Math.min(T.hi, Math.max(T.lo, t)));
+  if (t === T.c.t) return;
+  change(() => {
+    const b = lang().blocks[T.c.bi];
+    b.shots[T.p.si].len = (t - T.p.s) / LAY.fps; b.shots[T.n.si].len = (T.n.e - t) / LAY.fps;
+    SEL = { bi: T.c.bi, si: T.c.si, cut: true };
+  });
+}
+function resetCut(ci) {
+  const T = trimInfo(ci); if (!T) return;
+  const b = lang().blocks[T.c.bi];
+  if (!b.shots[T.p.si].len && !b.shots[T.n.si].len) return;
+  change(() => { delete b.shots[T.p.si].len; delete b.shots[T.n.si].len; });
+}
+const nearCut = () => {  // выбранная склейка или ближайшая к плейхеду
+  if (SEL && SEL.cut) return LAY.cuts.findIndex(c => c.bi === SEL.bi && c.si === SEL.si);
+  let best = -1; LAY.cuts.forEach((c, i) => { if (best < 0 || Math.abs(c.t - PH) < Math.abs(LAY.cuts[best].t - PH)) best = i; });
+  return best;
+};
+function extendEdit() {
+  const ci = SEL && SEL.cut ? nearCut() : LAY.cuts.reduce((b, c, i) => trimInfo(i) && (b < 0 || Math.abs(c.t - PH) < Math.abs(LAY.cuts[b].t - PH)) ? i : b, -1);
+  if (ci < 0) return toast('Нет склейки, которую можно сдвинуть');
+  rollCut(ci, PH);
+}
+function fxAtCut() {
+  if (!S.presets.length) return toast('Сначала импортируй пресеты на вкладке «Переходы»');
+  const c = LAY.cuts[nearCut()]; if (!c) return;
+  change(() => { lang().blocks[c.bi].shots[c.si].fx = randomFx(); SEL = { bi: c.bi, si: c.si, cut: true }; });
+}
+function removeShot(sel) {
+  change(() => {
+    const b = lang().blocks[sel.bi];
+    if (b.shots.length < 2) { toast('В главе должен остаться хотя бы один кадр'); return false; }
+    b.shots.splice(sel.si, 1); SEL = null;
+  });
+}
+function moveShot(sel, k) {  // k — позиция в общем списке кадров мовы (без самого кадра)
+  change(() => {
+    const blocks = lang().blocks, src = blocks[sel.bi];
+    if (src.shots.length < 2 && blocks.length > 1) { toast('В главе должен остаться хотя бы один кадр'); return false; }
+    const [sh] = src.shots.splice(sel.si, 1);
+    for (let bi = 0; bi < blocks.length; bi++) {
+      const n = blocks[bi].shots.length;
+      if (k <= n || bi === blocks.length - 1) { blocks[bi].shots.splice(Math.min(k, n), 0, sh); SEL = { bi, si: Math.min(k, n) }; return; }
+      k -= n;
+    }
+  });
+}
+const flatIndex = sel => lang().blocks.slice(0, sel.bi).reduce((a, b) => a + b.shots.length, 0) + sel.si;
+const total = () => lang().blocks.reduce((a, b) => a + b.shots.length, 0);
+function randomFx() { const n = S.presets.map(p => p.name); return n.length ? n[Math.floor(Math.random() * n.length)] : ''; }
+
+// ---------------------------------------------------------------- отрисовка
+const fitPPS = () => (($('#tlScroll').clientWidth || 900) - 48) / Math.max(1, LAY.total / LAY.fps);
+function fitZoom() { PPS = fitPPS(); }
+let ZQ = null;
+function zoomBy(k, cx) {  // зум вокруг точки cx (px от левого края дорожек); перерисовка раз в кадр, а не на каждый тик колеса
+  const sc = $('#tlScroll');
+  if (cx === undefined) cx = Math.min(sc.clientWidth, Math.max(0, PH / LAY.fps * PPS - sc.scrollLeft)) || sc.clientWidth / 2;
+  if (!ZQ) {
+    ZQ = { k: 1, cx, t: (sc.scrollLeft + cx) / PPS };
+    requestAnimationFrame(() => {
+      const q = ZQ; ZQ = null;
+      PPS = Math.min(600, Math.max(fitPPS() / 2, PPS * q.k));
+      drawTimeline();
+      sc.scrollLeft = q.t * PPS - q.cx;
+    });
+  }
+  ZQ.k *= k;
+}
+function rows() {
+  const T = LAY.tracks, out = [];
+  for (let i = T.V3.length - 1; i >= 0; i--) out.push({ id: 'V' + (3 + i), items: T.V3[i], h: 36 });
+  out.push({ id: 'V2', items: T.V2, h: 76 }, { id: 'V1', items: T.V1, h: 88, trims: true }, { id: 'FX', cuts: true, h: 30 },
+    { id: 'A1', items: T.A1, h: 44 }, { id: 'A2', items: T.A2, h: 44 });
+  T.A3.forEach((tr, i) => out.push({ id: 'A' + (3 + i), items: tr, h: 32 }));
+  if (!T.A3.length) out.push({ id: 'A3', items: [], h: 32 });
+  return out;
+}
+function keysHint() {
+  const k = id => binds(id).slice(0, 1).map(c => `<kbd>${esc(pretty(c))}</kbd>`).join('') || '—';
+  $('#keysHint').innerHTML = `${k('play')} play · ${k('shuttleR')}${k('stop')}${k('shuttleF')} назад/стоп/вперёд · ${k('frameB')}${k('frameF')} кадр ·
+    ${k('prevEdit')}${k('nextEdit')} склейки · ${k('nudgeL')}${k('nudgeR')} переставить · ${k('del')} удалить · ${k('extend')} склейку к плейхеду ·
+    ${k('undo')} отменить · ${k('zoomIn')}${k('zoomOut')}${k('fit')} зум, Alt/Ctrl+колесо — тоже · клавиши меняются в «Настройках»<br>
+    Тащи кадр — поменять порядок · тащи край кадра на V1 или ромбик — сдвинуть склейку (двойной клик — авто-длина) · клик по линейке — перемотка`;
+}
+function volLabel(v) { return `${Math.round(v)}%` + (v > 0 ? ` (${(20 * Math.log10(v / 100)).toFixed(1)} dB)` : ' (выкл)'); }
+function drawTimeline() {
+  if (!LAY || !MODEL) return;
+  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">Мова ${esc(l.name)}</button>`).join('');
+  const sec = LAY.total / LAY.fps, x = f => f / LAY.fps * PPS, W = Math.ceil(x(LAY.total)) + 36;
+  const bad = LAY.tracks.V1.filter(i => i.speed && (i.speed > 400 || i.speed < 25)).length;
+  $('#tlStats').innerHTML = `${fmt(sec)} · ${LAY.tracks.V1.length} кадров · ${LAY.cuts.length} склеек · ` +
+    `${LAY.cuts.filter(c => c.fx).length} с переходом` + (bad ? ` · <span class="tag red">⚠ ${bad} стоков со скоростью за 25–400 %</span>` : '') +
+    (LAY.tracks.A1.length ? '' : ' · <span class="tag yellow">без озвучки</span>');
+  const R = rows();
+  $('#tlLabels').innerHTML = `<div style="height:28px"></div>` + R.map(r => `<div style="height:${r.h + 1}px">${r.id === 'FX' ? '✦' : r.id}</div>`).join('');
+  const step = [.2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s * PPS >= 70) || 600;
+  const tfmt = t => step < 1 ? `${fmt(t)}.${String(Math.round(t % 1 * 10))}` : fmt(t);
+  let html = `<div class="row ruler" style="height:28px;width:${W}px">`;
+  for (let n = 0; n * step <= sec; n++) html += `<div class="tick" style="left:${n * step * PPS}px">${tfmt(n * step)}</div>`;
+  html += '</div>';
+  const rollable = LAY.cuts.map((c, i) => !!trimInfo(i));
+  for (const r of R) {
+    html += `<div class="row" data-row="${r.id}" style="height:${r.h + 1}px;width:${W}px">`;
+    if (r.trims) LAY.cuts.forEach((c, i) => { if (rollable[i]) html += `<div class="trim" style="left:${x(c.t)}px" data-cut="${i}" data-trim="1"
+      title="Тащи — сдвинуть склейку · двойной клик — авто-длина"></div>`; });
+    if (r.cuts) {
+      LAY.cuts.forEach((c, i) => html += `<div class="cut${c.fx ? '' : ' none'}${rollable[i] ? ' roll' : ''}${SEL && SEL.cut && SEL.bi === c.bi && SEL.si === c.si ? ' sel' : ''}"
+        style="left:${x(c.t)}px" data-cut="${i}" title="${esc(c.fx || 'без перехода')}${rollable[i] ? ' · тащи — сдвинуть склейку' : ' · граница главы'}"></div>`);
+    } else for (const it of r.items) {
+      const isShot = it.bi !== undefined, sel = isShot && SEL && !SEL.cut && SEL.bi === it.bi && SEL.si === it.si;
+      const th = isShot && THUMBS[it.path] ? `background-image:url(${THUMBS[it.path]});` : '';
+      const sp = it.speed ? `<span class="sp${it.speed > 400 || it.speed < 25 ? ' bad' : ''}">${Math.round(it.speed)}%</span>` : '';
+      const name = it.kind === 'top' ? '🖼 ' + base(it.path) : it.kind === 'photo' ? 'блюр-фон' : base(it.path);
+      html += `<div class="clip k-${it.kind}${isShot ? ' shot' : ''}${sel ? ' sel' : ''}" style="left:${x(it.s)}px;width:${Math.max(2, x(it.e - it.s) - 1)}px;${th}"
+        ${isShot ? `data-bi="${it.bi}" data-si="${it.si}"` : ''} title="${esc(base(it.path))}"><span class="cn">${esc(name)}</span>${sp}</div>`;
+    }
+    html += '</div>';
+  }
+  $('#tlInner').innerHTML = html + '<div class="ph" id="ph"></div>';
+  $('#tlInner').style.width = W + 'px';
+  const mv = $('#musVol'), ml = S.settings.music_level;
+  if (document.activeElement !== mv) mv.value = Math.min(100, ml);
+  $('#musVolV').textContent = volLabel(ml);
+  keysHint();
+  drawInspector();
+  PH = Math.min(PH, Math.max(0, LAY.total - 1));
+  updatePH();
+  if (!PLAY) frame(false);
+}
+function fxSelect(cur) {
+  return `<select id="fxSel"><option value="">— без перехода —</option>${S.presets.map(p =>
+    `<option${p.name === cur ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+    ${cur && !S.presets.some(p => p.name === cur) ? `<option selected value="${esc(cur)}">${esc(cur)} (удалён)</option>` : ''}</select>`;
+}
+function drawInspector() {
+  const el = $('#insp');
+  if (!SEL) { el.innerHTML = '<span class="d">Кликни по кадру на V1/V2 или по ромбику ✦ между кадрами</span>'; return; }
+  const it = LAY.tracks.V1.find(i => i.bi === SEL.bi && i.si === SEL.si);
+  if (!it) { SEL = null; return drawInspector(); }
+  const len = (it.e - it.s) / LAY.fps, sh = shot(SEL), first = flatIndex(SEL) === 0;
+  if (SEL.cut) {
+    const ci = LAY.cuts.findIndex(c => c.bi === SEL.bi && c.si === SEL.si), T = trimInfo(ci);
+    const manual = T && (lang().blocks[T.c.bi].shots[T.p.si].len || sh.len);
+    el.innerHTML = `<div class="grow"><div class="t">✦ Склейка на ${fmt(it.s / LAY.fps)}</div><div class="d">перед «${esc(base(it.path))}» ·
+      ${T ? 'тащи ромбик или край кадра, чтобы сдвинуть' : 'граница главы — не двигается'}</div></div>
+      ${manual ? '<button class="btn btn-ghost" id="cutReset" title="Двойной клик по склейке — то же самое">↺ Авто-длина</button>' : ''}
+      ${fxSelect(sh.fx)}<button class="btn btn-ghost" id="fxRnd">🎲 Случайный</button>`;
+    const cr = $('#cutReset'); if (cr) cr.onclick = () => resetCut(ci);
+  } else {
+    el.innerHTML = `${THUMBS[it.path] ? `<img src="${THUMBS[it.path]}">` : ''}
+      <div class="grow"><div class="t">${esc(base(it.path))}</div>
+      <div class="d">${it.kind === 'video' ? `сток · ${len.toFixed(2)} с на таймлайне · скорость ${it.speed}%` : `фото · ${len.toFixed(2)} с · блюр-фон + тень + наезд`}${sh.len ? ' · длина задана руками' : ''}</div></div>
+      ${first ? '' : `<span class="d">Переход:</span>${fxSelect(sh.fx)}`}
+      <button class="btn btn-ghost" id="mvL" title="←">←</button><button class="btn btn-ghost" id="mvR" title="→">→</button>
+      <button class="btn btn-secondary" id="delShot" title="Del">Удалить</button>`;
+  }
+  const fs = $('#fxSel'); if (fs) fs.onchange = () => change(() => { shot(SEL).fx = fs.value; });
+  const r = $('#fxRnd'); if (r) r.onclick = () => change(() => { shot(SEL).fx = randomFx(); });
+  const d = $('#delShot'); if (d) d.onclick = () => removeShot(SEL);
+  const l = $('#mvL'); if (l) l.onclick = () => nudge(-1);
+  const rr = $('#mvR'); if (rr) rr.onclick = () => nudge(1);
+}
+function nudge(dir) {
+  if (!SEL || SEL.cut) return;
+  const k = flatIndex(SEL) + dir;
+  if (k < 0 || k > total() - 1) return;
+  moveShot(SEL, k);
+}
+
+// ---------------------------------------------------------------- мышь: выбор, перетаскивание, зум
+let drag = null, scrub = false, trim = null, LASTCUT = null;
+const timeAt = e => (e.clientX - $('#tlInner').getBoundingClientRect().left) / PPS * LAY.fps;
+$('#tlInner').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const cut = e.target.closest('[data-cut]');
+  if (cut) {  // ромбик или край кадра: клик — выбрать склейку, тащить — сдвинуть её, двойной клик — авто-длина
+    const ci = +cut.dataset.cut, now = performance.now();
+    if (LASTCUT && LASTCUT.ci === ci && now - LASTCUT.at < 400) { LASTCUT = null; return resetCut(ci); }
+    LASTCUT = { ci, at: now };  // dblclick сам не прилетит: захват указателя уводит его на #tlInner
+    trim = { ci, x0: e.clientX, T: trimInfo(ci), moved: false };
+    $('#tlInner').setPointerCapture(e.pointerId);
+    return;
+  }
+  const el = e.target.closest('.clip.shot');
+  if (!el) {  // линейка или пустое место — перемотка, можно тащить
+    if (!e.target.closest('.ruler, .row') || e.target.closest('.clip')) return;
+    scrub = true; $('#tlInner').setPointerCapture(e.pointerId); return seek(timeAt(e));
+  }
+  drag = { el, x0: e.clientX, sel: { bi: +el.dataset.bi, si: +el.dataset.si }, moved: false };
+  el.setPointerCapture(e.pointerId);
+});
+$('#tlInner').addEventListener('pointermove', e => {
+  if (scrub) return seek(timeAt(e));
+  if (trim) {
+    const dx = e.clientX - trim.x0, T = trim.T;
+    if (!T || (!trim.moved && Math.abs(dx) < 3)) return;
+    trim.moved = true;
+    const t = trim.t = Math.round(Math.min(T.hi, Math.max(T.lo, T.c.t + dx / PPS * LAY.fps))), px = f => f / LAY.fps * PPS;
+    // живой предпросмотр без пересчёта: двигаем два соседних клипа и ручки
+    for (const el of document.querySelectorAll(`.clip[data-bi="${T.p.bi}"][data-si="${T.p.si}"]`)) el.style.width = Math.max(2, px(t - T.p.s) - 1) + 'px';
+    for (const el of document.querySelectorAll(`.clip[data-bi="${T.n.bi}"][data-si="${T.n.si}"]`)) {
+      el.style.left = px(t) + 'px'; el.style.width = Math.max(2, px(T.n.e - t) - 1) + 'px'; }
+    document.querySelectorAll(`[data-cut="${trim.ci}"]`).forEach(h => { h.style.left = px(t) + 'px'; h.classList.add('on'); });
+    let tip = $('.trim-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'trim-tip'; $('#tlInner').append(tip); }
+    tip.style.left = px(t) + 'px';
+    const d = (t - T.c.t) / LAY.fps;
+    tip.textContent = `${((t - T.p.s) / LAY.fps).toFixed(2)} с ◂ ${d >= 0 ? '+' : ''}${d.toFixed(2)} ▸ ${((T.n.e - t) / LAY.fps).toFixed(2)} с`;
+    if (!PLAY) seek(t);
+    return;
+  }
+  if (!drag) return;
+  const dx = e.clientX - drag.x0;
+  if (!drag.moved && Math.abs(dx) < 5) return;
+  drag.moved = true;
+  drag.el.classList.add('drag'); drag.el.style.transform = `translateX(${dx}px)`;
+  const mid = drag.el.offsetLeft + dx + drag.el.offsetWidth / 2;
+  const others = LAY.tracks.V1.filter(i => !(i.bi === drag.sel.bi && i.si === drag.sel.si));
+  drag.k = others.filter(i => (i.s + i.e) / 2 / LAY.fps * PPS < mid).length;
+  const at = drag.k < others.length ? others[drag.k].s : LAY.total;
+  let line = $('.drop-line'); if (!line) { line = document.createElement('div'); line.className = 'drop-line'; $('#tlInner').append(line); }
+  line.style.left = (at / LAY.fps * PPS - 1) + 'px';
+});
+$('#tlInner').addEventListener('pointerup', () => {
+  scrub = false;
+  if (trim) {
+    const t = trim; trim = null;
+    if (t.moved) return rollCut(t.ci, t.t);
+    const c = LAY.cuts[t.ci]; SEL = { bi: c.bi, si: c.si, cut: true }; seek(c.t); return drawTimeline();
+  }
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved) {
+    SEL = d.sel;
+    const it = LAY.tracks.V1.find(i => i.bi === d.sel.bi && i.si === d.sel.si);
+    if (it && !PLAY) seek(it.s);
+    return drawTimeline();
+  }
+  if (d.k === flatIndex(d.sel)) return drawTimeline();
+  moveShot(d.sel, d.k);
+});
+$('#tlScroll').addEventListener('wheel', e => {
+  if (!LAY) return;
+  const sc = $('#tlScroll');
+  if (e.ctrlKey || e.altKey) {  // Alt+колесо — зум как в Premiere, Ctrl+колесо (и щипок тачпада) — тоже
+    e.preventDefault();
+    return zoomBy(Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * .0025), e.clientX - sc.getBoundingClientRect().left);
+  }
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); sc.scrollLeft += e.deltaY; }  // колесо — прокрутка по времени
+}, { passive: false });
+const step = n => { if (PLAY) pause(); seek(Math.round(PH) + n); };
+const DO = {
+  play: () => PLAY ? pause() : play(1), stop: () => pause(), shuttleR: () => play(-1), shuttleF: () => play(1),
+  frameB: () => step(-1), frameF: () => step(1), frameB5: () => step(-5), frameF5: () => step(5),
+  prevEdit: () => jumpCut(-1), nextEdit: () => jumpCut(1), start: () => seek(0), end: () => seek(LAY.total - 1),
+  nudgeL: () => nudge(-1), nudgeR: () => nudge(1), del: () => SEL && !SEL.cut && removeShot(SEL),
+  extend: extendEdit, fx: fxAtCut, undo, redo,
+  zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(1 / 1.25), fit: () => { fitZoom(); drawTimeline(); },
+  deselect: () => { SEL = null; drawTimeline(); },
+};
+document.addEventListener('keydown', e => {
+  if ($('#view-timeline').hidden || !MODEL || e.target.matches('input:not([type=range]), select, textarea')) return;
+  const c = combo(e); if (!c) return;
+  const a = ACTIONS.find(([id]) => binds(id).includes(c));
+  if (!a) return;
+  e.preventDefault();
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();  // чтобы Пробел не жал кнопку
+  DO[a[0]]();
+});
+$('#undoBtn').onclick = undo;
+$('#fitBtn').onclick = DO.fit;
+$('#zoomIn').onclick = DO.zoomIn; $('#zoomOut').onclick = DO.zoomOut;
+$('#musVol').oninput = e => {
+  const v = +e.target.value; S.settings.music_level = v;
+  $('#musVolV').textContent = volLabel(v); aM.volume = Math.min(1, v / 100);
+  const inp = $('[data-k="music_level"]'); if (inp) inp.value = v;
+};
+$('#musVol').onchange = e => api.set('music_level', +e.target.value);
+$('#qSeg').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { api.set('preview_q', +b.dataset.q); setQuality(b.dataset.q); } };
+$('#keysReset').onclick = () => { REBIND = null; saveKeys(null); toast('Клавиши как в Premiere'); };
+$('#rollBtn').onclick = () => {
+  if (!S.presets.length) return toast('Сначала импортируй пресеты на вкладке «Переходы»');
+  change(() => lang().blocks.forEach(b => b.shots.forEach(s => { s.fx = randomFx(); })));
+};
+window.addEventListener('resize', () => { if (LAY && !$('#view-timeline').hidden) drawTimeline(); });
+
+// ---------------------------------------------------------------- плеер: исходники играются вживую, как они встанут в Premiere
+// ponytail: превью примерное — без рендера; скорость через playbackRate, фото через CSS (блюр/тень/наезд как в экспорте)
+let PH = 0, PLAY = null;
+const decks = [$('#dA'), $('#dB')], ov = $('#ov'), aV = $('#aV'), aM = $('#aM');
+const murl = p => S.media + encodeURIComponent(p);
+const at = (list, t) => list.find(i => i.s <= t && t < i.e);
+let PX = {};  // исходник → прокси (качество ½ ⅓ ¼); пусто — играем исходники
+function setSrc(el, p) {  // видео берут прокси, если он уже готов; появился позже — плеер сам переключится
+  const u = murl(el.tagName === 'VIDEO' && PX[p] || p);
+  if (el.dataset.u !== u) { el.dataset.p = p; el.dataset.u = u; el.src = u; }
+}
+const SFX = {};  // звуки переходов грузим заранее, иначе на склейке ждём загрузку — отсюда лаг
+function sfxPreload() { for (const lane of LAY.tracks.A3) for (const x of lane) if (!SFX[x.path]) { SFX[x.path] = new Audio(murl(x.path)); SFX[x.path].preload = 'auto'; } }
+function sfxPlay(p) {
+  let a = SFX[p] || (SFX[p] = new Audio(murl(p)));
+  if (!a.paused) a = a.cloneNode();  // тот же звук ещё играет на прошлой склейке
+  a.currentTime = 0; a.play().catch(() => {});
+}
+async function setQuality(q) {
+  q = +q || 1; S.settings.preview_q = q;
+  document.querySelectorAll('#qSeg button').forEach(b => b.classList.toggle('on', +b.dataset.q === q));
+  const paths = MODEL ? [...new Set(MODEL.langs.flatMap(l => l.blocks.flatMap(b => b.shots.map(s => s.path))))]
+    .filter(p => /\.(mp4|mov|mkv|avi|webm|m4v)$/i.test(p)) : [];
+  const r = await api.proxies(paths, q);
+  PX = r.ready || {};
+  status(r.todo ? `Прокси 0/${r.todo}…` : 'Готов', r.todo ? 'busy' : '');
+  if (LAY) frame(!!PLAY);
+}
+function onProxy(m, i, n) {
+  Object.assign(PX, m);
+  status(i < n ? `Прокси ${i}/${n}…` : 'Готов', i < n ? 'busy' : '');
+  if (i === n) { toast('Прокси для превью готовы'); if (LAY && !PLAY) frame(false); }
+}
+function stopEl(el) { if (!el.paused) el.pause(); }
+function syncEl(el, p, sec, rate, play) {
+  setSrc(el, p);
+  el.playbackRate = Math.min(16, Math.max(.0625, rate));
+  if (!play || Math.abs(el.currentTime - sec) > .3) { try { el.currentTime = sec; } catch (_) {} }
+  if (play) { if (el.paused) el.play().catch(() => {}); } else stopEl(el);
+}
+function frame(play) {
+  if (!LAY) return;
+  const t = PH, fps = LAY.fps, T = LAY.tracks, st = S.settings, v = at(T.V1, t), R = PLAY ? PLAY.r : 1;
+  const bg = $('#pBg'), wrap = $('#pTopWrap'), img = $('#pTop');
+  $('#stEmpty').hidden = !!v;
+  if (v && v.kind === 'video') {
+    const nxt = T.V1.find(i => i.s >= v.e && i.kind === 'video');
+    const d = decks.find(x => x.dataset.p === v.path) || decks.find(x => !nxt || x.dataset.p !== nxt.path) || decks[0];
+    const other = decks.find(x => x !== d);
+    syncEl(d, v.path, (t - v.s) / fps * v.speed / 100, v.speed / 100 * R, play);
+    d.style.opacity = 1; other.style.opacity = 0; stopEl(other);
+    if (nxt && other.dataset.p !== nxt.path) setSrc(other, nxt.path);  // следующий сток грузится заранее
+  } else decks.forEach(x => { x.style.opacity = 0; stopEl(x); });
+  const photo = v && v.kind === 'photo';
+  bg.hidden = wrap.hidden = !photo;
+  if (photo) {
+    if (bg.dataset.p !== v.path) { bg.dataset.p = v.path; bg.style.backgroundImage = `url("${murl(v.path)}")`; img.src = murl(v.path); }
+    const k = $('#stage').clientWidth / 1920;
+    bg.style.filter = `blur(${st.blur * k}px) brightness(${1 - st.darken / 100})`;
+    img.style.maxWidth = img.style.maxHeight = st.photo_size + '%';
+    img.style.filter = `drop-shadow(${12 * k}px ${18 * k}px ${22 * k}px rgba(0,0,0,${st.shadow / 100}))`;
+    wrap.style.transform = `scale(${1 + st.zoom / 100 * (t - v.s) / (v.e - v.s)})`;
+  }
+  const o = T.V3.map(l => at(l, t)).find(Boolean);
+  if (o) { syncEl(ov, o.path, (t - o.s) / fps, R, play); ov.style.opacity = 1; }
+  else {  // оверлея сейчас нет — заранее грузим следующий и ставим на первый кадр
+    ov.style.opacity = 0; stopEl(ov);
+    const nx = T.V3.flat().filter(i => i.s > t).sort((a, b) => a.s - b.s)[0];
+    if (nx && ov.dataset.p !== nx.path) { setSrc(ov, nx.path); try { ov.currentTime = 0; } catch (_) {} }
+  }
+  for (const [el, list, vol] of [[aV, T.A1, 1], [aM, T.A2, Math.min(1, st.music_level / 100)]]) {
+    const a = at(list, t);
+    if (a) { el.volume = vol; syncEl(el, a.path, (t - a.s) / fps, R, play); } else stopEl(el);
+  }
+}
+function updatePH(follow) {
+  if (!LAY) return;
+  const ph = $('#ph'), x = PH / LAY.fps * PPS, sc = $('#tlScroll');
+  if (ph) ph.style.left = x + 'px';
+  const c = PH / LAY.fps;
+  $('#tc').innerHTML = `${fmt(c)}.${String(Math.floor(c % 1 * 100)).padStart(2, '0')} <span>/ ${fmt(LAY.total / LAY.fps)}</span>`;
+  if (follow && (x > sc.scrollLeft + sc.clientWidth - 40 || x < sc.scrollLeft)) sc.scrollLeft = x - 80;
+}
+function tick() {
+  if (!PLAY) return;
+  const now = performance.now(), t = PLAY.p0 + PLAY.dir * PLAY.r * (now - PLAY.t0) / 1000 * LAY.fps;
+  if (t >= LAY.total) { PH = LAY.total - 1; return pause(); }
+  if (t <= 0) { PH = 0; return pause(); }
+  if (PLAY.dir > 0) {
+    for (const lane of LAY.tracks.A3) for (const x of lane)  // звуки переходов — отдельными плеерами, могут налезать
+      if (x.s > PLAY.last && x.s <= t) sfxPlay(x.path);
+    PLAY.last = PH = t;
+    frame(true);
+  } else {  // назад видео не играет — перематываем стоп-кадрами
+    PH = t;
+    if (now - (PLAY.lf || 0) > 80) { PLAY.lf = now; frame(false); }
+  }
+  updatePH(true);
+  requestAnimationFrame(tick);
+}
+function play(dir = 1) {  // как J/L в Premiere: повторное нажатие в ту же сторону — ×2, до ×4
+  if (!LAY) return;
+  const was = !!PLAY;
+  if (PLAY && PLAY.dir === dir) PLAY.r = Math.min(4, PLAY.r * 2);
+  else {
+    if (dir > 0 && PH >= LAY.total - 2) PH = 0;
+    PLAY = { dir, r: 1 };
+    if (dir < 0) [...decks, ov, aV, aM].forEach(stopEl);
+  }
+  Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH });
+  $('#playBtn').textContent = (dir < 0 ? '◀ ' : '⏸ ') + (PLAY.r > 1 ? `×${PLAY.r}` : dir < 0 ? 'Назад' : 'Пауза');
+  if (!was) requestAnimationFrame(tick);
+}
+function pause() {
+  PLAY = null;
+  [...decks, ov, aV, aM].forEach(stopEl);
+  $('#playBtn').textContent = '▶ Play';
+  frame(false); updatePH();
+}
+function seek(t) {
+  PH = Math.max(0, Math.min(t, LAY.total - 1));
+  if (PLAY) Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH });
+  frame(!!PLAY); updatePH();
+}
+const jumpCut = dir => {
+  const ts = [0, ...LAY.cuts.map(c => c.t), LAY.total - 1];
+  seek(dir > 0 ? ts.find(t => t > PH + .5) ?? PH : [...ts].reverse().find(t => t < PH - .5) ?? 0);
+};
+$('#playBtn').onclick = () => PLAY ? pause() : play(1);
+$('#toStart').onclick = () => seek(0);
+$('#prevCut').onclick = () => jumpCut(-1);
+$('#nextCut').onclick = () => jumpCut(1);
+
+// ---------------------------------------------------------------- фоновые задачи
+function busy(on, text) {
+  status(on ? text : 'Готов', on ? 'busy' : '');
+  $('#buildBtn').disabled = on || !S.langs.length; $('#exportBtn').disabled = on; $('#stockBtn').disabled = on;
+}
+function startJob(text) {
+  document.querySelectorAll('.log').forEach(l => { l.textContent = ''; l.hidden = true; });
+  document.querySelectorAll('.result').forEach(r => r.hidden = true);
+  busy(true, text);
+}
+function onLog(m) { document.querySelectorAll('.log').forEach(l => { l.hidden = false; l.textContent += m + '\n'; l.scrollTop = 1e9; }); }
+function showResult(html) { document.querySelectorAll('.result').forEach(r => { r.hidden = false; r.innerHTML = html; }); }
+async function onModel(m) { busy(false); await setModel(m); render(S); go('timeline'); }
+function onDone(r) {
+  busy(false);
+  showResult(`<div class="callout"><span class="emoji">✅</span><div><b>Готово: ${r.paths.length} XML.</b>
+    В Premiere: File → Import → выбери XML, каждая мова откроется своей секвенцией.<br>
+    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button></div></div>`);
+}
+function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); showResult(`<div class="callout err"><span class="emoji">⚠️</span><div>${esc(e)}</div></div>`); }
+
+document.addEventListener('click', async e => {
+  const op = e.target.closest('[data-open]'); if (op) return api.open_path(op.dataset.open);
+  const sp = e.target.closest('[data-stpick]'); if (sp) return render(await api.stock_pick(sp.dataset.stpick));
+  const ur = e.target.closest('[data-useroot]'); if (ur) { render(await api.use_root(ur.dataset.useroot)); return go('build'); }
+  const vo = e.target.closest('[data-voice]'); if (vo) return render(await api.pick_voice(vo.dataset.voice));
+  const uv = e.target.closest('[data-unvoice]'); if (uv) return render(await api.clear_voice(uv.dataset.unvoice));
+  const lg = e.target.closest('[data-lang]'); if (lg) { pause(); CUR = +lg.dataset.lang; SEL = null; PPS = 0; PH = 0; return commit(false); }
+  const nav = e.target.closest('[data-go]'); if (nav) return go(nav.dataset.go);
+  const act = e.target.closest('[data-act]');
+  if (act) { const st = await api[act.dataset.act](); if (st.msg) toast(st.msg); return render(st); }
+  const del = e.target.closest('[data-del]');
+  if (del && confirm(`Удалить пресет «${del.dataset.del}»?`)) return render(await api.delete_preset(del.dataset.del));
+  const bk = e.target.closest('[data-bind]'); if (bk) { REBIND = bk.dataset.bind; return renderKeys(); }
+  const ub = e.target.closest('[data-unbind]');
+  if (ub) return saveKeys(m => m[ub.dataset.unbind].splice(+ub.dataset.i, 1));
+  const sw = e.target.closest('[data-sw]');
+  if (sw) { const v = !sw.classList.contains('on'); sw.classList.toggle('on', v); S.settings[sw.dataset.sw] = v; api.set(sw.dataset.sw, v); }
+});
+document.addEventListener('change', e => {
+  const st = e.target.dataset.st;
+  if (st) {
+    const v = st === 'pexels_key' ? e.target.value.trim() : Math.max(st === 'stock_langs' ? 1 : 0, parseFloat(e.target.value) || 0);
+    S.stock[st] = v; api.stock_set(st, v); return renderStock();
+  }
+  const k = e.target.dataset.k; if (!k) return;
+  const v = parseFloat(e.target.value);
+  if (isFinite(v) && v >= (k === 'fps' ? 1 : 0)) { S.settings[k] = v; api.set(k, v); } else e.target.value = S.settings[k];
+});
+$('#buildBtn').onclick = () => {
+  if (MODEL && !confirm('Собрать заново? Правки на таймлайне сбросятся.')) return;
+  startJob('Собираю…'); api.analyze();
+};
+$('#exportBtn').onclick = () => { startJob('Экспорт…'); api.export(MODEL); };
+$('#stockBtn').onclick = async () => {
+  startJob('Качаю стоки…'); $('#stockStop').hidden = false;
+  try { await api.stock_run(); } catch (err) { onFail(err.message || err); }
+};
+$('#stockStop').onclick = () => { api.stock_stop(); toast('Останавливаю после текущего файла…'); };
+// ---------------------------------------------------------------- обновления с GitHub
+function onUpdated(v) {
+  busy(false);
+  $('#updTitle').textContent = `Версия ${v} установлена`; $('#updNotes').textContent = 'Перезапусти, чтобы она заработала';
+  $('#updBtn').textContent = 'Перезапустить'; $('#updBtn').disabled = false; $('#updBtn').onclick = () => api.restart_app();
+}
+async function checkUpdate() {
+  const info = await api.check_update();
+  if (!info) return;
+  $('#updCard').hidden = false;
+  $('#updTitle').textContent = `Есть версия ${info.version}`;
+  $('#updNotes').textContent = info.notes || '';
+  $('#updBtn').textContent = 'Обновить';
+  $('#updBtn').onclick = () => { $('#updBtn').disabled = true; $('#updBtn').textContent = 'Обновляю…'; startJob('Обновляю…'); api.do_update(); };
+}
+window.addEventListener('pywebviewready', async () => {
+  api = pywebview.api;
+  const st = await api.state();
+  render(st);
+  $('#ver').textContent = 'v' + st.version;
+  if (st.updatable) checkUpdate();
+});
+</script>
+</body>
+</html>
