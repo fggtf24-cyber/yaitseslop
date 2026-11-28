@@ -95,6 +95,7 @@ def install(info: dict) -> None:
 
 def restart() -> None:
     """Запустить заново через пару секунд (старое окно успеет закрыться)."""
-    exe = sys.executable.replace("python.exe", "pythonw.exe")
+    # не sys.executable: в uv-окружении это базовый питон из tools/python, без библиотек .venv
+    exe = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
     subprocess.Popen(f'cmd /c ping -n 3 127.0.0.1 >nul & start "" "{exe}" "{os.path.join(ROOT, "app.py")}"',
                      creationflags=NOWIN, cwd=ROOT)
