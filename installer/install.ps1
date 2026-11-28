@@ -1,11 +1,15 @@
 # Yaitseslop - install from scratch: uv -> Python 3.12 -> libraries -> ffmpeg.
 # Run by the installer from the program folder. ASCII only: PowerShell 5.1 reads BOM-less scripts as ANSI.
+# Nothing goes to %TEMP%: with a non-Latin user name it is an 8.3 short path (C:\Users\ABCD~1\...) that
+# PowerShell 5.1 can fail to resolve. Downloads and unpacking use <app>\tools\tmp instead.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ((Split-Path -Leaf $root) -eq 'installer') { $root = Split-Path -Parent $root }  # script lives in <app>\installer
 Set-Location -LiteralPath $root
+$tmp = "$root\tools\tmp"
+$env:TEMP = $tmp; $env:TMP = $tmp  # uv and pip also unpack into TEMP
 $env:UV_CACHE_DIR = "$root\tools\uv-cache"
 $env:UV_PYTHON_INSTALL_DIR = "$root\tools\python"
 $env:UV_HTTP_TIMEOUT = '300'
@@ -14,11 +18,17 @@ $uv = "$root\tools\uv\uv.exe"
 $py = "$root\.venv\Scripts\python.exe"
 
 function Get-Zip($url, $name) {
-    $zip = Join-Path $env:TEMP "yaitseslop-$name.zip"
+    $zip = "$tmp\$name.zip"
     for ($i = 1; $i -le 3; $i++) {
         try { Invoke-WebRequest -UseBasicParsing $url -OutFile $zip; return $zip }
         catch { if ($i -eq 3) { throw }; Write-Output "  retry $i..."; Start-Sleep 3 }
     }
+}
+
+function Expand-To($zip, $dest) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
 }
 
 function Invoke-Native {
@@ -31,10 +41,11 @@ function Invoke-Native {
 }
 
 try {
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+
     Write-Output '[1/4] uv (Python manager)'
     if (-not (Test-Path -LiteralPath $uv)) {
-        $z = Get-Zip 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip' 'uv'
-        Expand-Archive -Force $z "$root\tools\uv"; Remove-Item $z
+        Expand-To (Get-Zip 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip' 'uv') "$root\tools\uv"
     }
 
     Write-Output '[2/4] Python 3.12'
@@ -47,19 +58,16 @@ try {
 
     Write-Output '[4/4] ffmpeg (~90 MB)'
     if (-not (Test-Path -LiteralPath "$root\tools\ffmpeg\bin\ffprobe.exe")) {
-        $z = Get-Zip 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' 'ffmpeg'
-        $t = Join-Path $env:TEMP 'yaitseslop-ffmpeg'
-        if (Test-Path $t) { Remove-Item -Recurse -Force $t }
-        Expand-Archive -Force $z $t
-        $bin = (Get-ChildItem $t -Directory | Select-Object -First 1).FullName + '\bin'
+        $x = "$tmp\ffmpeg"
+        Expand-To (Get-Zip 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' 'ffmpeg') $x
+        $bin = (Get-ChildItem -LiteralPath $x -Directory | Select-Object -First 1).FullName + '\bin'
         New-Item -ItemType Directory -Force "$root\tools\ffmpeg\bin" | Out-Null
-        Copy-Item "$bin\ffmpeg.exe", "$bin\ffprobe.exe" "$root\tools\ffmpeg\bin"
-        Remove-Item -Recurse -Force $t, $z
+        Copy-Item -LiteralPath "$bin\ffmpeg.exe", "$bin\ffprobe.exe" -Destination "$root\tools\ffmpeg\bin"
     }
-    Remove-Item -Recurse -Force "$root\tools\uv-cache" -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tmp, "$root\tools\uv-cache" -Recurse -Force -ErrorAction SilentlyContinue
     Write-Output 'Done'
     exit 0
 } catch {
-    Write-Output "ERROR: $_"
+    Write-Output "ERROR: $_ (line $($_.InvocationInfo.ScriptLineNumber))"
     exit 1
 }
