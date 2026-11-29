@@ -27,8 +27,13 @@ ff("-f", "lavfi", "-i", "sine=f=880:duration=1", os.path.join(pr, "whoosh.wav"))
 fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
 model = core.analyze(os.path.join(tmp, "src"), list(fx))
 assert all(sh["fx"] == "whoosh" for sh in model["langs"][0]["blocks"][0]["shots"])
-out = core.export(model, mus, fx, {})
-assert len(out) == 2, out
+out = core.export(model, mus, fx, {"photo_pct": 0})  # старые проверки — фото держат 5 c
+assert len(out) == 3 and out[2].endswith("все языки.xml"), out
+# общий XML: обе секвенции в одном проекте, id у каждой свои
+allx = ET.parse(out[2]).getroot()
+assert len(allx.findall("project/children/sequence")) == 2
+ids = [e.get("id") for e in allx.iter() if e.tag in ("clipitem",) or (e.tag == "file" and e.find("pathurl") is not None)]
+assert len(ids) == len(set(ids)), "id повторяются"
 seq = ET.parse(out[0]).getroot().find("sequence")
 assert int(seq.findtext("duration")) == 500, seq.findtext("duration")  # 20 c озвучки × 25 к/с
 for tr in seq.iter("track"):
@@ -75,8 +80,20 @@ lang["blocks"][0]["shots"][1]["fx"] = "burn"
 lay = core.layout(lang, 0, mus, fx, {})
 assert len(lay["tracks"]["A3"][0]) == 1 and len(lay["tracks"]["V3"][0]) == 1
 xml = core.to_xml(lay, {}, os.path.join(tmp, "src", "_render"))
+# своя громкость пресета прибавляется к общей и не затирает кадр склейки
+core.set_preset(os.path.join(tmp, "fx"), "burn", "cut", 0.3)
+core.set_preset(os.path.join(tmp, "fx"), "burn", "db", -6)
+fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
+assert fx["burn"]["cut"] == 0.3 and fx["burn"]["db"] == -6
+x2 = core.to_xml(core.layout(lang, 0, mus, fx, {"sfx_db": -3}), {"sfx_db": -3}, os.path.join(tmp, "src", "_render"))
+assert "<value>%.5f</value>" % core.gain(-9) in x2, "громкость пресета не дошла до XML"
 assert xml.count("<compositemode>screen</compositemode>") == 1
 # склейку сдвинули руками: кадр держит свою длину, остальные подгоняются под остаток озвучки
+# длина фото в % от среднего стока: 85 % → фото = 0.85·20/(2 + 0.85) ≈ 5.96 c, средний сток ≈ 7.02 c
+lens = core.fit([6, 5, 4], [True, False, True], 20, 5, None, 85)
+assert abs(sum(lens) - 20) < 1e-9 and abs(lens[1] / ((lens[0] + lens[2]) / 2) - 0.85) < 1e-9, lens
+assert core.fit([6, 5], [True, False], None, 5, None, 50)[1] == 3.0  # без озвучки — от натуральной длины стока
+assert core.fit([5, 5], [False, False], 20, 5, None, 85) == [10.0, 10.0]  # одни фото — делят озвучку поровну
 lens = core.fit([6, 5, 4], [True, False, True], 20, 5, [None, 7.0, None])
 assert abs(sum(lens) - 20) < 1e-9 and lens[1] == 7.0, lens
 assert core.fit([6, 4], [True, True], 20, 5, [12.0, 8.0]) == [12.0, 8.0]
@@ -105,4 +122,12 @@ assert links == ["hd20", "hd30", "hd5"], links  # сначала длинные 
 assert os.path.isfile(os.path.join(dst, "2", "0", "2.jpg")) and os.path.isfile(os.path.join(dst, "3", "1", "1.mp4"))
 assert stocks.run(story, mat, dst, "k", 3, 15, 0, log=lambda m: None)["skipped"] == 6  # повторный запуск не качает заново
 assert len(core.scan(dst)) == 3  # Сборка видит три языка
+# имя секвенции — по папке озвучки; одинаковые имена не затирают друг друга
+vd = os.path.join(tmp, "пол")
+os.makedirs(vd)
+ff("-f", "lavfi", "-i", "sine=f=220:duration=3", os.path.join(vd, "001.mp3"))
+L = core.scan(os.path.join(tmp, "src"), {os.path.join(tmp, "src", "1"): vd})
+assert [l["name"] for l in L] == ["ПОЛ", "2"], [l["name"] for l in L]
+L = core.scan(os.path.join(tmp, "src"), {os.path.join(tmp, "src", "1"): vd, os.path.join(tmp, "src", "2"): vd})
+assert [l["name"] for l in L] == ["ПОЛ (1)", "ПОЛ (2)"], [l["name"] for l in L]
 print("OK", out)

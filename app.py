@@ -157,7 +157,7 @@ class Api:
                 "music_dir": self.s["music_dir"], "music": [os.path.basename(p) for p in music],
                 "presets": [{"name": p["name"], "overlay": bool(p["overlay"]),
                              "sound": "из видео" if p["sound"] and p["sound"] == p["overlay"] else os.path.basename(p["sound"] or "—"),
-                             "media": p["overlay"] or p["sound"], "snd": p["sound"], "video": bool(p["overlay"]), "dur": p["dur"], "cut": p["cut"]}
+                             "media": p["overlay"] or p["sound"], "snd": p["sound"], "video": bool(p["overlay"]), "dur": p["dur"], "cut": p["cut"], "db": p["db"]}
                             for p in core.presets(PRESETS)],
                 "model": self._model(), "media": self.media, "stock": {k: self.s[k] for k in STOCK},
                 "version": update.version(), "updatable": update.installed()}
@@ -323,8 +323,12 @@ class Api:
         return st
 
     def set_cut(self, name, seconds):
-        core.set_cut(PRESETS, name, seconds)
+        core.set_preset(PRESETS, name, "cut", seconds)
         return self.state()
+
+    def set_fx_db(self, name, db):
+        """Своя громкость пресета (dB) — добавляется к общей громкости переходов."""
+        core.set_preset(PRESETS, name, "db", max(-60.0, min(12.0, float(db))))
 
     def delete_preset(self, name):
         d = os.path.join(PRESETS, name)

@@ -416,8 +416,8 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div class="callout"><span class="emoji"><i data-ic="bulb"></i></span><span>«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе.
 Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом <b>Screen</b>: чёрное становится прозрачным.</span></div>
     <h2 class="section-title">Пресеты<button class="btn btn-primary" data-act="import_preset">＋ Импорт</button></h2>
-    <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 90px 170px 40px">
-      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico"><i data-ic="music"></i></span>Звук</div><div><span class="col-ico"><i data-ic="image"></i></span>Оверлей</div><div><span class="col-ico"><i data-ic="scissors"></i></span>Склейка</div><div></div></div>
+    <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 90px 170px 110px 40px">
+      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico"><i data-ic="music"></i></span>Звук</div><div><span class="col-ico"><i data-ic="image"></i></span>Оверлей</div><div><span class="col-ico"><i data-ic="scissors"></i></span>Склейка</div><div><span class="col-ico"><i data-ic="volume"></i></span>Громкость</div><div></div></div>
       <div id="fxRows"></div>
     </div>
     <div id="cutEd" hidden></div>
@@ -467,6 +467,7 @@ const IC = {  // тонкие иконки в духе Lucide: красятся 
   rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/>',
   arrowL: '<path d="M19 12H5M12 19l-7-7 7-7"/>', arrowR: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   chevL: '<path d="m15 18-6-6 6-6"/>', chevR: '<path d="m9 18 6-6-6-6"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 document.querySelectorAll('[data-ic]').forEach(e => { e.outerHTML = ic(e.dataset.ic); });
@@ -475,7 +476,8 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const SETTINGS = [
   ['Таймлайн'],
   ['fps', 'Кадров в секунду', 'Частота последовательности', 'к/с', 1],
-  ['photo_sec', 'Длина фото', 'Фото держат эту длину, стоки ускоряются/замедляются, чтобы закрыть озвучку', 'с', .5],
+  ['photo_pct', 'Длина фото', '% от средней длины стока в главе: 85 — чуть короче стоков, 100 — так же, 0 — держать длину ниже', '%', 5],
+  ['photo_sec', 'Длина фото без стоков', 'Если в главе одни фото (или длина фото выше = 0)', 'с', .5],
   ['Фото'],
   ['photo_size', 'Размер фото', 'Сколько кадра занимает фото поверх фона', '%', 1],
   ['zoom', 'Наезд', 'Насколько фото увеличивается за время клипа', '%', .5],
@@ -546,8 +548,10 @@ function render(st) {
   $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row"><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
     <div>${p.overlay ? '<span class="tag purple">есть</span>' : '<span class="tag gray">нет</span>'}</div>
     <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">${ic('scissors')} кадр ${Math.round(p.cut * S.settings.fps)} из ${Math.max(1, Math.round(p.dur * S.settings.fps))}</button></div>
+    <div><span class="hot" data-fxdb="${esc(p.name)}" title="Своя громкость перехода — прибавляется к общей. Тяни мышью или кликни и впиши"></span></div>
     <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">${ic('x')}</button></div></div>`).join('')
     || '<div class="db-empty">Пока пусто — склейки будут без звуков</div>';
+  drawHots();
   $('#bLangs').textContent = st.langs.length || ''; $('#bMusic').textContent = st.music.length || ''; $('#bFx').textContent = st.presets.length || '';
   const noVoice = st.langs.filter(l => !l.voice).length;
   $('#buildBtn').disabled = !st.langs.length;
@@ -758,7 +762,7 @@ function keysHint() {
 }
 function drawTimeline() {
   if (!LAY || !MODEL) return;
-  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">Язык ${esc(l.name)}</button>`).join('');
+  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">${/^\d+$/.test(l.name) ? 'Язык ' : ''}${esc(l.name)}</button>`).join('');
   const sec = LAY.total / LAY.fps, x = f => f / LAY.fps * PPS, W = Math.ceil(x(LAY.total)) + 36;
   const bad = LAY.tracks.V1.filter(i => i.speed && (i.speed > 400 || i.speed < 25)).length;
   $('#tlStats').innerHTML = `${fmt(sec)} · ${LAY.tracks.V1.length} кадров · ${LAY.cuts.length} склеек · ` +
@@ -943,9 +947,19 @@ $('#zoomIn').onclick = DO.zoomIn; $('#zoomOut').onclick = DO.zoomOut;
 // ---------------------------------------------------------------- громкость в dB, как в Premiere
 const gainOf = db => Math.pow(10, (+db || 0) / 20);
 const dbText = v => ((+v > 0 ? '+' : '') + (+v || 0).toFixed(1) + ' dB');
+// .hot[data-db] — общая громкость из настроек, .hot[data-fxdb] — своя громкость пресета перехода
+const fxPreset = name => S.presets.find(p => p.name === name) || {};
+const hotGet = h => +(h.dataset.fxdb != null ? fxPreset(h.dataset.fxdb).db : S.settings[h.dataset.db]) || 0;
+function hotSet(h, v, save) {
+  if (h.dataset.fxdb == null) return setDb(h.dataset.db, v, save);
+  const p = fxPreset(h.dataset.fxdb);
+  p.db = Math.max(-60, Math.min(12, Math.round(v * 10) / 10));
+  drawHots();
+  if (save) api.set_fx_db(p.name, p.db);
+}
 function drawHots() {
   if (!S) return;
-  document.querySelectorAll('.hot[data-db]').forEach(h => { if (!h.querySelector('input')) h.textContent = dbText(S.settings[h.dataset.db]); });
+  document.querySelectorAll('.hot').forEach(h => { if (!h.querySelector('input')) h.textContent = dbText(hotGet(h)); });
   aV.volume = Math.min(1, gainOf(S.settings.voice_db)); aM.volume = Math.min(1, gainOf(S.settings.music_db));
 }
 function setDb(k, v, save) {
@@ -954,21 +968,20 @@ function setDb(k, v, save) {
   if (save) api.set(k, S.settings[k]);
 }
 document.addEventListener('pointerdown', e => {
-  const h = e.target.closest('.hot[data-db]');
+  const h = e.target.closest('.hot');
   if (!h || h.querySelector('input')) return;
   e.preventDefault();
-  const k = h.dataset.db, x0 = e.clientX, v0 = +S.settings[k] || 0;
+  const x0 = e.clientX, v0 = hotGet(h);
   let moved = false;
-  const mv = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 2) moved = true; if (moved) setDb(k, v0 + dx * (ev.shiftKey ? 0.01 : 0.1), false); };
+  const mv = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 2) moved = true; if (moved) hotSet(h, v0 + dx * (ev.shiftKey ? 0.01 : 0.1), false); };
   const up = () => {
     removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
-    if (moved) api.set(k, S.settings[k]); else editHot(h);
+    if (moved) hotSet(h, hotGet(h), true); else editHot(h);
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 });
 function editHot(h) {
-  const k = h.dataset.db;
-  h.innerHTML = `<input value="${(+S.settings[k] || 0).toFixed(1)}">`;
+  h.innerHTML = `<input value="${hotGet(h).toFixed(1)}">`;
   const i = h.querySelector('input');
   i.focus(); i.select();
   let closed = false;
@@ -976,7 +989,7 @@ function editHot(h) {
     if (closed) return; closed = true;
     const v = parseFloat(i.value.replace(',', '.'));
     h.innerHTML = '';
-    if (ok && isFinite(v)) setDb(k, v, true); else drawHots();
+    if (ok && isFinite(v)) hotSet(h, v, true); else drawHots();
   };
   i.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
   i.onblur = () => done(true);
@@ -1020,7 +1033,9 @@ function openCut(name) {
   $('#cutF').onkeydown = e => e.stopPropagation();
   $('#cutPrev').onclick = () => seekCut(CE.f - 1);
   $('#cutNext').onclick = () => seekCut(CE.f + 1);
-  $('#cutPlay').onclick = () => {
+  $('#cutPlay').onclick = () => {  // слушаем с той громкостью, что уйдёт в монтаж
+    const vol = Math.min(1, gainOf(S.settings.sfx_db) * gainOf(CE.p.db));
+    CE.el.volume = vol; if (CE.snd) CE.snd.volume = vol;
     CE.el.currentTime = 0; CE.el.play().catch(() => {});
     if (CE.snd) { CE.snd.currentTime = 0; CE.snd.play().catch(() => {}); }
   };
@@ -1074,10 +1089,11 @@ function setSrc(el, p) {  // видео берут прокси, если он �
 const SFX = {};  // звуки переходов грузим заранее, иначе на склейке ждём загрузку — отсюда лаг
 function sfxPreload() { for (const lane of LAY.tracks.A3) for (const x of lane) if (!SFX[x.path]) { SFX[x.path] = new Audio(murl(x.path)); SFX[x.path].preload = 'auto'; } }
 const SFX_ON = new Set();  // звучащие сейчас — чтобы пауза и перемотка их глушили
-function sfxPlay(p, off = 0) {
+function sfxPlay(x, off = 0) {  // x — клип с дорожки A3: {path, fx}
+  const p = x.path;
   let a = SFX[p] || (SFX[p] = new Audio(murl(p)));
   if (!a.paused) a = a.cloneNode();  // тот же звук ещё играет на прошлой склейке
-  a.volume = Math.min(1, gainOf(S.settings.sfx_db));
+  a.volume = Math.min(1, gainOf(S.settings.sfx_db) * gainOf(fxPreset(x.fx).db));
   a.playbackRate = PLAY ? PLAY.r : 1;
   a.currentTime = off; a.play().catch(() => {});
   SFX_ON.add(a); a.onended = () => SFX_ON.delete(a);
@@ -1086,7 +1102,7 @@ function sfxStop() { SFX_ON.forEach(a => a.pause()); SFX_ON.clear(); }
 function sfxResume() {  // старт/перемотка посреди перехода — звук с нужного места, а не тишина
   sfxStop();
   for (const lane of LAY.tracks.A3) for (const x of lane)
-    if (x.s <= PH && PH < x.e) sfxPlay(x.path, (PH - x.s) / LAY.fps);
+    if (x.s <= PH && PH < x.e) sfxPlay(x, (PH - x.s) / LAY.fps);
 }
 async function setQuality(q) {
   q = +q || 1; S.settings.preview_q = q;
@@ -1160,7 +1176,7 @@ function tick() {
   if (t <= 0) { PH = 0; return pause(); }
   if (PLAY.dir > 0) {
     for (const lane of LAY.tracks.A3) for (const x of lane)  // звуки переходов — отдельными плеерами, могут налезать
-      if (x.s > PLAY.last && x.s <= t) sfxPlay(x.path);
+      if (x.s > PLAY.last && x.s <= t) sfxPlay(x);
     PLAY.last = PH = t;
     frame(true);
   } else {  // назад видео не играет — перематываем стоп-кадрами

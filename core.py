@@ -21,7 +21,8 @@ NOWIN = 0x08000000 if os.name == "nt" else 0  # ffprobe без мигающих 
 
 DEFAULTS = {
     "fps": 25,
-    "photo_sec": 5.0,      # «натуральная» длина фото до подгонки под озвучку
+    "photo_pct": 85,       # длина фото в % от средней длины стока в главе (0 — держать photo_sec)
+    "photo_sec": 5.0,      # длина фото, если в главе нет стоков (или photo_pct = 0)
     "zoom": 8.0,           # медленный наезд на фото, % за клип
     "photo_size": 88,      # фото поверх фона, % от кадра
     "blur": 40,            # радиус блюра фона
@@ -116,6 +117,13 @@ def scan(root: str, voices: dict | None = None) -> list[dict]:
         folder = (voices or {}).get(l["path"])
         if folder and os.path.isdir(folder):
             apply_voice_dir(l, folder)
+            l["name"] = os.path.basename(os.path.normpath(folder)).upper()  # секвенция и XML — по папке озвучки, капсом: пол → ПОЛ
+    seen = {}
+    for l in langs:  # две папки озвучки с одним именем — допишем папку языка, чтобы XML не затёрли друг друга
+        seen[l["name"]] = seen.get(l["name"], 0) + 1
+    for l in langs:
+        if seen[l["name"]] > 1 and l["name"] != os.path.basename(l["path"]):
+            l["name"] = f'{l["name"]} ({os.path.basename(l["path"])})'
     return langs
 
 
@@ -131,38 +139,61 @@ def presets(folder: str) -> list[dict]:
                 snd = ovl
             if snd or ovl:
                 dur = probe(ovl or snd)["duration"]
-                try:  # кадр склейки, выставленный во вкладке «Переходы» (секунды от начала пресета)
-                    with open(os.path.join(d.path, "preset.json"), encoding="utf-8") as f:
-                        cut = float(json.load(f)["cut"])
-                except (OSError, ValueError, KeyError, TypeError):
+                meta = _meta(d.path)  # кадр склейки (секунды от начала) и громкость (dB) из вкладки «Переходы»
+                try:
+                    cut = float(meta["cut"])
+                except (KeyError, ValueError, TypeError):
                     cut = dur / 2  # не задан — склейка посередине перехода
-                out.append({"name": d.name, "sound": snd, "overlay": ovl, "dur": dur, "cut": min(max(cut, 0.0), dur)})
+                try:
+                    db = float(meta.get("db", 0))
+                except (ValueError, TypeError):
+                    db = 0.0
+                out.append({"name": d.name, "sound": snd, "overlay": ovl, "dur": dur, "cut": min(max(cut, 0.0), dur), "db": db})
     return out
 
 
-def set_cut(folder: str, name: str, cut: float) -> None:
+def _meta(d: str) -> dict:
+    try:
+        with open(os.path.join(d, "preset.json"), encoding="utf-8") as f:
+            m = json.load(f)
+        return m if isinstance(m, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_preset(folder: str, name: str, key: str, value: float) -> None:
+    """Сохранить cut или db пресета в его preset.json, не трогая остальное."""
     d = os.path.join(folder, name)
-    if os.path.dirname(os.path.abspath(d)) != os.path.abspath(folder) or not os.path.isdir(d):
+    if os.path.dirname(os.path.abspath(d)) != os.path.abspath(folder) or not os.path.isdir(d) or key not in ("cut", "db"):
         raise ValueError("нет такого пресета")
+    m = _meta(d)
+    m[key] = round(float(value), 4)
     with open(os.path.join(d, "preset.json"), "w", encoding="utf-8") as f:
-        json.dump({"cut": round(float(cut), 4)}, f)
+        json.dump(m, f)
 
 
 # ------------------------------------------------------------------ подгонка под озвучку
 def fit(nat: list[float], is_video: list[bool], target: float | None, photo_sec: float,
-        fixed: list[float | None] | None = None) -> list[float]:
+        fixed: list[float | None] | None = None, pct: float | None = None) -> list[float]:
     """Длины клипов на таймлайне. Фото держат photo_sec, видео ускоряются/замедляются, чтобы закрыть озвучку.
+    pct — длина фото в % от средней длины стока ПОСЛЕ подгонки (85 — чуть короче стоков); без стоков — photo_sec.
     fixed — длины, которые задали руками (сдвинули склейку): их держим, остальное подгоняем под остаток."""
     if fixed and any(fixed):
         if not target:
-            return [f or n for f, n in zip(fixed, nat)]
+            return [f or n for f, n in zip(fixed, fit(nat, is_video, None, photo_sec, None, pct))]
         free = [i for i, f in enumerate(fixed) if not f]
         rest = target - sum(f for f in fixed if f)
         if not free or rest <= 0.04 * len(free):  # руками заняли всю озвучку — ужимаем всё поровну
             k = target / sum(f or n for f, n in zip(fixed, nat))
             return [(f or n) * k for f, n in zip(fixed, nat)]
-        sub = iter(fit([nat[i] for i in free], [is_video[i] for i in free], rest, photo_sec))
+        sub = iter(fit([nat[i] for i in free], [is_video[i] for i in free], rest, photo_sec, None, pct))
         return [f or next(sub) for f in fixed]
+    nv, nph = is_video.count(True), is_video.count(False)
+    if pct and nv and nph:
+        k = pct / 100
+        # средний сток = (озвучка − фото·nph) / nv, а фото = k · средний сток  →  фото = k · озвучка / (nv + k·nph)
+        photo_sec = k * target / (nv + k * nph) if target else k * sum(n for n, iv in zip(nat, is_video) if iv) / nv
+        nat = [n if iv else photo_sec for n, iv in zip(nat, is_video)]
     if not target:
         return nat
     v = sum(n for n, iv in zip(nat, is_video) if iv)
@@ -345,7 +376,8 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
         paths = [sh["path"] for sh in b["shots"]]
         is_v = [kind(p) == "video" for p in paths]
         nat = [probe(p)["duration"] if iv else s["photo_sec"] for p, iv in zip(paths, is_v)]
-        lens = fit(nat, is_v, voice["duration"] if voice else None, s["photo_sec"], [sh.get("len") for sh in b["shots"]])
+        lens = fit(nat, is_v, voice["duration"] if voice else None, s["photo_sec"], [sh.get("len") for sh in b["shots"]],
+                   float(s["photo_pct"]) or None)
         for si, (sh, iv, n, ln) in enumerate(zip(b["shots"], is_v, nat, lens)):
             a, e = F(pos), F(pos + ln)
             pos += ln
@@ -380,7 +412,8 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
         a = max(0, c["t"] - F(pr.get("cut") or 0))
         for p, lanes, k in ((pr.get("sound"), a3, "sfx"), (pr.get("overlay"), v3, "ovl")):
             if p:
-                lanes.put({"s": a, "e": a + max(1, F(probe(p)["duration"])), "path": p, "kind": k, "fx": c["fx"]})
+                lanes.put({"s": a, "e": a + max(1, F(probe(p)["duration"])), "path": p, "kind": k, "fx": c["fx"],
+                           "db": pr.get("db") or 0.0})
     return {"name": lang["name"], "fps": fps, "total": total, "cuts": cuts,
             "tracks": {"V1": v1, "V2": v2, "V3": v3.tracks, "A1": a1, "A2": a2, "A3": a3.tracks}}
 
@@ -418,12 +451,12 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
         if not items:
             return ""
         st = any(probe(i["path"]).get("channels", 2) > 1 for i in items)
-        fx = level(gain(db)) if abs(float(db)) > 0.01 else ""
+        fx = lambda i: (lambda d: level(gain(d)) if abs(d) > 0.01 else "")(float(db) + float(i.get("db") or 0))  # общая + своя у пресета
         out = ""
         for k in range(2 if st else 1):
             attr = (f' currentExplodedTrackIndex="{k}" totalExplodedTrackCount="{2 if st else 1}"'
                     f' premiereTrackType="{"Stereo" if st else "Mono"}"')
-            clips = "".join(x.clip(i["path"], probe(i["path"]), i["s"], i["e"], fx=fx,
+            clips = "".join(x.clip(i["path"], probe(i["path"]), i["s"], i["e"], fx=fx(i),
                                    audio=(min(k + 1, probe(i["path"]).get("channels", 1)), st)) for i in items)
             out += (f"<track{attr}>{f'<outputchannelindex>{k + 1}</outputchannelindex>' if st else ''}"
                     f"{clips}<enabled>TRUE</enabled><locked>FALSE</locked></track>")
@@ -445,14 +478,25 @@ def export(model: dict, music: list[str], fx: dict, s: dict, log=print) -> list[
     root = model["root"]
     out_dir = os.path.join(root, "_premiere")
     os.makedirs(out_dir, exist_ok=True)
-    done = []
+    done, seqs = [], []
     for li, lang in enumerate(model["langs"]):
         log(f"▶ Язык {lang['name']}: фото и XML")
         lay = layout(lang, li, music, fx, s)
+        xml = to_xml(lay, s, os.path.join(root, "_render"))
         path = os.path.join(out_dir, f"{lang['name']}.xml")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(to_xml(lay, s, os.path.join(root, "_render")))
+            f.write(xml)
         log(f"  {lang['name']}: {len(lay['tracks']['V1'])} кадров, {lay['total'] / lay['fps']:.1f} c")
+        done.append(path)
+        # в общем файле id клипов/файлов у каждой секвенции свои, иначе Premiere склеит чужие ссылки
+        seq = re.search(r"<sequence.*</sequence>", xml, re.S).group(0)
+        seqs.append(re.sub(r'id="(file|clipitem)-', rf'id="{li + 1}-\1-', seq))
+    if len(seqs) > 1:  # плюс один XML со всеми языками — секвенциями одного проекта
+        path = os.path.join(out_dir, "все языки.xml")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><project>'
+                    f"<name>{escape(os.path.basename(os.path.normpath(root)))}</name><children>{''.join(seqs)}</children></project></xmeml>\n")
+        log(f"  все языки: один XML, секвенций — {len(seqs)}")
         done.append(path)
     return done
 
