@@ -43,8 +43,17 @@ sc = [p for p in vt[0].iter("parameter") if p.findtext("parameterid") == "scale"
 assert abs(float(sc[0].findtext("value")) - 50) < 0.01  # 4K → Full HD
 kf = vt[1].find("clipitem").findall(".//keyframe")
 assert [float(k.findtext("value")) for k in kf] == [100.0, 108.0]
-assert len(vt) == 2 and len(seq.find("media/audio").findall("track")) == 3  # озвучка, музыка, звук переходов
-assert len(seq.find("media/audio").findall("track")[2].findall("clipitem")) == 2  # 2 склейки
+# аудио как экспортирует Premiere: стерео-озвучка — две дорожки L/R, моно-музыка и моно-звук перехода — по одной
+at = seq.find("media/audio").findall("track")
+assert len(vt) == 2 and [t.get("premiereTrackType") for t in at] == ["Stereo", "Stereo", "Mono", "Mono"], [t.attrib for t in at]
+assert [c.findtext("sourcetrack/trackindex") for c in (at[0].find("clipitem"), at[1].find("clipitem"))] == ["1", "2"]
+assert len(at[3].findall("clipitem")) == 2  # 2 склейки
+# замедленный сток: in/out — кадры после смены скорости, а в исходнике занято 6 c (pproTicksOut)
+c0 = vt[0].find("clipitem")
+assert int(c0.findtext("out")) == 225 and abs(int(c0.findtext("pproTicksOut")) / core.TICKS - 6) < 0.05, c0.findtext("pproTicksOut")
+files = {f.get("id"): f for f in seq.iter("file") if f.find("pathurl") is not None}
+assert files[c0.find("file").get("id")].findtext("duration") is None or not files[c0.find("file").get("id")].findtext("duration")
+assert all(f.findtext("duration") == "500" for f in files.values() if f.findtext("name").endswith((".png", "_bg.jpg")))
 # правка: удалили фото — два видео сами растягиваются на все 20 c озвучки (6+4 → 20 = 50 %)
 lang = model["langs"][0]
 del lang["blocks"][0]["shots"][1]

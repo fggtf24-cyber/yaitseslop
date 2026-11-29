@@ -1,6 +1,7 @@
 """Яйцеслоп — окно (pywebview) и мост между интерфейсом и core.py."""
 import base64
 import json
+import math
 import mimetypes
 import os
 import random
@@ -84,7 +85,37 @@ def load() -> dict:
             s.update(json.load(f))
     except (OSError, ValueError):
         pass
+    if "music_level" in s:  # до 1.1 громкость музыки была в % — переводим в dB
+        lv = float(s.pop("music_level") or 0)
+        s.setdefault("music_db", round(20 * math.log10(lv / 100), 1) if lv > 0 else -60.0)
     return s
+
+
+def taskbar_icon():
+    """Иконка-яйцо на панели задач: свой AppUserModelID (иначе Windows группирует с python) + иконка окна."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    ico = os.path.join(HERE, "icon.ico")
+    if not os.path.isfile(ico):
+        return
+    u.LoadImageW.restype = wintypes.HANDLE
+    u.LoadImageW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+    u.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == os.getpid() and u.IsWindowVisible(h):
+            found.append(h)
+        return True
+    u.EnumWindows(cb, 0)
+    for h in found:  # ICON_BIG — панель задач и Alt+Tab, ICON_SMALL — заголовок
+        for kind, metric in ((1, 11), (0, 49)):
+            size = u.GetSystemMetrics(metric) * 2
+            u.SendMessageW(h, 0x0080, kind, u.LoadImageW(None, ico, 1, size, size, 0x10))
 
 
 class Api:
@@ -125,7 +156,8 @@ class Api:
         return {"settings": {k: self.s[k] for k in core.DEFAULTS}, "root": self.s["root"], "langs": langs, "root_audio": root_audio,
                 "music_dir": self.s["music_dir"], "music": [os.path.basename(p) for p in music],
                 "presets": [{"name": p["name"], "overlay": bool(p["overlay"]),
-                             "sound": "из видео" if p["sound"] and p["sound"] == p["overlay"] else os.path.basename(p["sound"] or "—")}
+                             "sound": "из видео" if p["sound"] and p["sound"] == p["overlay"] else os.path.basename(p["sound"] or "—"),
+                             "media": p["overlay"] or p["sound"], "snd": p["sound"], "video": bool(p["overlay"]), "dur": p["dur"], "cut": p["cut"]}
                             for p in core.presets(PRESETS)],
                 "model": self._model(), "media": self.media, "stock": {k: self.s[k] for k in STOCK},
                 "version": update.version(), "updatable": update.installed()}
@@ -290,6 +322,10 @@ class Api:
             st["msg"] = f"Добавлено пресетов: {len(groups)}"
         return st
 
+    def set_cut(self, name, seconds):
+        core.set_cut(PRESETS, name, seconds)
+        return self.state()
+
     def delete_preset(self, name):
         d = os.path.join(PRESETS, name)
         if os.path.dirname(os.path.abspath(d)) == os.path.abspath(PRESETS) and os.path.isdir(d):
@@ -350,9 +386,20 @@ class Api:
                     "dir": os.path.join(model["root"], "_premiere")}
         self._bg(job, "onDone")
 
+    def diag(self, model, li):
+        """Тестовые XML по одной фиче в _premiere/проверка — чтобы понять, что не открывает Premiere."""
+        d = core.diag(model, li, self._music(), self._fx(), self.s)
+        os.startfile(d)
+        return d
+
 
 if __name__ == "__main__":
     os.makedirs(PRESETS, exist_ok=True)
-    webview.create_window("Яйцеслоп", os.path.join(HERE, "ui", "index.html"), js_api=Api(),
-                          width=1280, height=820, min_size=(900, 600))
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Yaitseslop.App")
+    win = webview.create_window("Яйцеслоп", os.path.join(HERE, "ui", "index.html"), js_api=Api(),
+                                width=1280, height=820, min_size=(900, 600))
+    if os.name == "nt":
+        win.events.shown += taskbar_icon
     webview.start()

@@ -27,7 +27,9 @@ DEFAULTS = {
     "blur": 40,            # радиус блюра фона
     "darken": 45,          # затемнение фона, %
     "shadow": 60,          # непрозрачность тени, %
-    "music_level": 20,     # громкость музыки, % (линейно)
+    "voice_db": 0.0,       # громкость озвучки, dB (как Audio Levels в Premiere)
+    "music_db": -14.0,     # музыка подложкой
+    "sfx_db": 0.0,         # звуки переходов
     "music_per_lang": True,  # своя очередь музыки для каждой мовы (сдвиг по кругу)
     "preview_q": 1,        # качество превью: 1 — исходники, 2/3/4 — прокси ½, ⅓, ¼ (как в After Effects)
     "keys": {},            # свои горячие клавиши {действие: ["Ctrl+Z", …]}; пусто — как в Premiere
@@ -128,8 +130,22 @@ def presets(folder: str) -> list[dict]:
             if not snd and ovl and "channels" in probe(ovl):
                 snd = ovl
             if snd or ovl:
-                out.append({"name": d.name, "sound": snd, "overlay": ovl})
+                dur = probe(ovl or snd)["duration"]
+                try:  # кадр склейки, выставленный во вкладке «Переходы» (секунды от начала пресета)
+                    with open(os.path.join(d.path, "preset.json"), encoding="utf-8") as f:
+                        cut = float(json.load(f)["cut"])
+                except (OSError, ValueError, KeyError, TypeError):
+                    cut = dur / 2  # не задан — склейка посередине перехода
+                out.append({"name": d.name, "sound": snd, "overlay": ovl, "dur": dur, "cut": min(max(cut, 0.0), dur)})
     return out
+
+
+def set_cut(folder: str, name: str, cut: float) -> None:
+    d = os.path.join(folder, name)
+    if os.path.dirname(os.path.abspath(d)) != os.path.abspath(folder) or not os.path.isdir(d):
+        raise ValueError("нет такого пресета")
+    with open(os.path.join(d, "preset.json"), "w", encoding="utf-8") as f:
+        json.dump({"cut": round(float(cut), 4)}, f)
 
 
 # ------------------------------------------------------------------ подгонка под озвучку
@@ -191,36 +207,53 @@ def pathurl(path: str) -> str:
     return "file://localhost" + quote(p, safe="/")
 
 
+TICKS = 254016000000  # тиков Premiere в секунде
+PP = ' authoringApp="PremierePro"'
+
+
+def gain(db: float) -> float:
+    """dB → линейное усиление для Audio Levels (1 = 0 dB, 3.98 = +12 dB)."""
+    return min(3.98109, 10 ** (float(db) / 20))
+
+
 class Xml:
-    def __init__(self, fps: int):
-        self.fps, self.ids, self.n = fps, {}, 0
+    """FCP7 XML так, как его читает Premiere (сверено с экспортом auto-editor):
+    in/out клипа — кадры ПОСЛЕ смены скорости, а точки в исходнике — в pproTicksIn/Out;
+    у видео/аудио-файла <duration> пустой (Premiere читает длину сам), у фото — явный."""
+
+    def __init__(self, fps: int, total: int):
+        self.fps, self.total, self.ids, self.n = fps, total, {}, 0
         self.rate = f"<rate><timebase>{fps}</timebase><ntsc>FALSE</ntsc></rate>"
 
-    def F(self, t: float) -> int:
-        return int(round(t * self.fps))
-
-    def file(self, info: dict) -> str:
-        p = info["path"]
-        if p in self.ids:
-            return f'<file id="{self.ids[p]}"/>'
-        self.ids[p] = fid = f"file-{len(self.ids) + 1}"
+    def file(self, path: str, info: dict, still: bool) -> str:
+        if path in self.ids:
+            return f'<file id="{self.ids[path]}"/>'
+        self.ids[path] = fid = f"file-{len(self.ids) + 1}"
         media = ""
         if "width" in info:
             media += (f"<video><samplecharacteristics>{self.rate}<width>{info['width']}</width><height>{info['height']}</height>"
-                      "<pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></video>")
+                      "<pixelaspectratio>square</pixelaspectratio></samplecharacteristics></video>")
         if "channels" in info:
             media += (f"<audio><samplecharacteristics><depth>16</depth><samplerate>{info['sample_rate']}</samplerate>"
                       f"</samplecharacteristics><channelcount>{info['channels']}</channelcount></audio>")
-        return (f'<file id="{fid}"><name>{escape(os.path.basename(p))}</name><pathurl>{escape(pathurl(p))}</pathurl>'
-                f"{self.rate}<duration>{max(1, self.F(info['duration']))}</duration><media>{media}</media></file>")
+        tc = f"<timecode><string>00:00:00:00</string><displayformat>NDF</displayformat>{self.rate}</timecode>"
+        return (f'<file id="{fid}"><name>{escape(os.path.basename(path))}</name><pathurl>{escape(pathurl(path))}</pathurl>'
+                f"{tc}{self.rate}<duration>{self.total if still else ''}</duration><media>{media}</media></file>")
 
-    def clip(self, info: dict, start: int, end: int, src_in: int = 0, fx: str = "", audio: bool = False, dur: int | None = None) -> str:
+    def clip(self, path: str, info: dict, s: int, e: int, src_frames: float | None = None, fx: str = "",
+             audio: tuple[int, bool] | None = None, still: bool = False, blend: str = "normal") -> str:
+        """audio = (номер канала-источника, стерео-дорожка?); src_frames — сколько кадров исходника занято."""
         self.n += 1
-        st = "<sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>" if audio else ""
-        return (f'<clipitem id="clipitem-{self.n}"><name>{escape(os.path.basename(info["path"]))}</name><enabled>TRUE</enabled>'
-                f"<duration>{dur or max(end - start + src_in, self.F(info['duration']))}</duration>{self.rate}"
-                f"<start>{start}</start><end>{end}</end><in>{src_in}</in><out>{src_in + end - start}</out>"
-                f"{self.file(info)}{st}{fx}</clipitem>")
+        src = (e - s) if src_frames is None else src_frames
+        ticks = f"<pproTicksIn>0</pproTicksIn><pproTicksOut>{int(round(src * TICKS / self.fps))}</pproTicksOut>"
+        if audio:
+            attr = f' premiereChannelType="{"stereo" if audio[1] else "mono"}"'
+            tail = f"<sourcetrack><mediatype>audio</mediatype><trackindex>{audio[0]}</trackindex></sourcetrack>{fx}"
+        else:
+            attr, tail = "", f"<compositemode>{blend}</compositemode>{fx}"
+        return (f'<clipitem id="clipitem-{self.n}"{attr}><name>{escape(os.path.basename(path))}</name><enabled>TRUE</enabled>'
+                f"<start>{s}</start><end>{e}</end><in>0</in><out>{e - s}</out>{ticks}"
+                f"{self.file(path, info, still)}{tail}</clipitem>")
 
 
 def motion(scale: float | tuple[float, float], length: int = 0) -> str:
@@ -231,24 +264,23 @@ def motion(scale: float | tuple[float, float], length: int = 0) -> str:
     else:
         val = f"<value>{scale:.2f}</value>"
     return ("<filter><effect><name>Basic Motion</name><effectid>basic</effectid><effectcategory>motion</effectcategory>"
-            "<effecttype>motion</effecttype><mediatype>video</mediatype><parameter><parameterid>scale</parameterid>"
+            f"<effecttype>motion</effecttype><mediatype>video</mediatype><parameter{PP}><parameterid>scale</parameterid>"
             f"<name>Scale</name><valuemin>0</valuemin><valuemax>1000</valuemax>{val}</parameter></effect></filter>")
 
 
 def speed(pct: float) -> str:
     return ("<filter><effect><name>Time Remap</name><effectid>timeremap</effectid><effectcategory>motion</effectcategory>"
             "<effecttype>motion</effecttype><mediatype>video</mediatype>"
-            "<parameter><parameterid>variablespeed</parameterid><name>variablespeed</name><valuemin>0</valuemin><valuemax>1</valuemax><value>0</value></parameter>"
-            f"<parameter><parameterid>speed</parameterid><name>speed</name><valuemin>-100000</valuemin><valuemax>100000</valuemax><value>{pct:.4f}</value></parameter>"
-            "<parameter><parameterid>reverse</parameterid><name>reverse</name><value>FALSE</value></parameter>"
-            "<parameter><parameterid>frameblending</parameterid><name>frameblending</name><value>FALSE</value></parameter>"
+            f"<parameter{PP}><parameterid>variablespeed</parameterid><name>variablespeed</name><valuemin>0</valuemin><valuemax>1</valuemax><value>0</value></parameter>"
+            f"<parameter{PP}><parameterid>speed</parameterid><name>speed</name><valuemin>-100000</valuemin><valuemax>100000</valuemax><value>{pct:.4f}</value></parameter>"
+            f"<parameter{PP}><parameterid>frameblending</parameterid><name>frameblending</name><value>FALSE</value></parameter>"
             "</effect></filter>")
 
 
 def level(lin: float) -> str:
     return ("<filter><effect><name>Audio Levels</name><effectid>audiolevels</effectid><effectcategory>audiolevels</effectcategory>"
-            "<effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter><parameterid>level</parameterid>"
-            f"<name>Level</name><valuemin>0</valuemin><valuemax>3.98109</valuemax><value>{lin:.4f}</value></parameter></effect></filter>")
+            f"<effecttype>audiolevels</effecttype><mediatype>audio</mediatype><parameter{PP}><parameterid>level</parameterid>"
+            f"<name>Level</name><valuemin>0</valuemin><valuemax>3.98109</valuemax><value>{lin:.5f}</value></parameter></effect></filter>")
 
 
 def cover(info: dict) -> float:
@@ -266,11 +298,6 @@ class Lanes:
                 tr.append(item)
                 return
         self.tracks.append([item])
-
-
-def track(items: list[str], stereo: bool | None = None) -> str:
-    attr = "" if stereo is None else f' premiereTrackType="{"Stereo" if stereo else "Mono"}"'
-    return f"<track{attr}><enabled>TRUE</enabled><locked>FALSE</locked>{''.join(items)}</track>"
 
 
 # ------------------------------------------------------------------ модель монтажа
@@ -344,22 +371,21 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
         a2.append({"s": t, "e": min(t + ln, total), "path": p, "kind": "music"})
         t = a2[-1]["e"]
 
-    # переходы: звук и оверлей по центру склейки
+    # переходы: звук и оверлей начинаются вместе так, чтобы кадр склейки пресета пришёлся на саму склейку
     a3, v3 = Lanes(), Lanes()
     for c in cuts:
         pr = fx.get(c["fx"]) or {}
+        a = max(0, c["t"] - F(pr.get("cut") or 0))
         for p, lanes, k in ((pr.get("sound"), a3, "sfx"), (pr.get("overlay"), v3, "ovl")):
             if p:
-                d = max(1, F(probe(p)["duration"]))
-                a = max(0, c["t"] - d // 2)
-                lanes.put({"s": a, "e": a + d, "path": p, "kind": k, "fx": c["fx"]})
+                lanes.put({"s": a, "e": a + max(1, F(probe(p)["duration"])), "path": p, "kind": k, "fx": c["fx"]})
     return {"name": lang["name"], "fps": fps, "total": total, "cuts": cuts,
             "tracks": {"V1": v1, "V2": v2, "V3": v3.tracks, "A1": a1, "A2": a2, "A3": a3.tracks}}
 
 
 def to_xml(lay: dict, s: dict, render_dir: str) -> str:
     s = {**DEFAULTS, **s}
-    x = Xml(lay["fps"])
+    x = Xml(lay["fps"], lay["total"])
     T = lay["tracks"]
     rendered = {}
 
@@ -370,31 +396,45 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
 
     def vclip(it):
         if it["kind"] in ("photo", "top"):
-            still = {"duration": (it["e"] - it["s"]) / x.fps, "width": W, "height": H}
+            still = {"width": W, "height": H}
             if it["kind"] == "photo":
-                return x.clip({**still, "path": photo(it["path"])[0]}, it["s"], it["e"], fx=motion(100.0))
-            return x.clip({**still, "path": photo(it["path"])[1]}, it["s"], it["e"],
+                return x.clip(photo(it["path"])[0], still, it["s"], it["e"], fx=motion(100.0), still=True)
+            return x.clip(photo(it["path"])[1], still, it["s"], it["e"], still=True,
                           fx=motion((100.0, 100.0 + s["zoom"]), it["e"] - it["s"]))
         info = probe(it["path"])
         sp = it.get("speed") or 100
-        blend = "<compositemode>screen</compositemode>" if it["kind"] == "ovl" else ""
-        return x.clip(info, it["s"], it["e"], fx=blend + motion(cover(info)) + (speed(sp) if abs(sp - 100) > 0.05 else ""),
-                      dur=it["e"] - it["s"] if it["kind"] == "video" else None)
+        retimed = abs(sp - 100) > 0.05
+        return x.clip(it["path"], info, it["s"], it["e"], src_frames=round((it["e"] - it["s"]) * sp / 100),
+                      fx=motion(cover(info)) + (speed(sp) if retimed else ""),
+                      blend="screen" if it["kind"] == "ovl" else "normal")
 
-    def aclip(it, fx=""):
-        return x.clip(probe(it["path"]), it["s"], it["e"], fx=fx, audio=True)
+    def vtrack(items):
+        return f"<track><enabled>TRUE</enabled><locked>FALSE</locked>{''.join(vclip(i) for i in items)}</track>" if items else ""
 
-    stereo = lambda items: not items or any(probe(i["path"]).get("channels", 2) > 1 for i in items)
-    videos = (track([vclip(i) for i in T["V1"]]) + track([vclip(i) for i in T["V2"]])
-              + "".join(track([vclip(i) for i in tr]) for tr in T["V3"]))
-    audios = (track([aclip(i) for i in T["A1"]], stereo(T["A1"]))
-              + track([aclip(i, level(s["music_level"] / 100)) for i in T["A2"]], stereo(T["A2"]))
-              + "".join(track([aclip(i) for i in tr], True) for tr in T["A3"]))
-    vfmt = (f"<format><samplecharacteristics>{x.rate}<width>{W}</width><height>{H}</height><anamorphic>FALSE</anamorphic>"
-            "<pixelaspectratio>square</pixelaspectratio><fielddominance>none</fielddominance></samplecharacteristics></format>")
+    def atrack(items, db):
+        """Стерео-источник — две «разнесённые» дорожки L/R, как экспортирует сам Premiere; моно — одна."""
+        if not items:
+            return ""
+        st = any(probe(i["path"]).get("channels", 2) > 1 for i in items)
+        fx = level(gain(db)) if abs(float(db)) > 0.01 else ""
+        out = ""
+        for k in range(2 if st else 1):
+            attr = (f' currentExplodedTrackIndex="{k}" totalExplodedTrackCount="{2 if st else 1}"'
+                    f' premiereTrackType="{"Stereo" if st else "Mono"}"')
+            clips = "".join(x.clip(i["path"], probe(i["path"]), i["s"], i["e"], fx=fx,
+                                   audio=(min(k + 1, probe(i["path"]).get("channels", 1)), st)) for i in items)
+            out += (f"<track{attr}>{f'<outputchannelindex>{k + 1}</outputchannelindex>' if st else ''}"
+                    f"{clips}<enabled>TRUE</enabled><locked>FALSE</locked></track>")
+        return out
+
+    videos = vtrack(T["V1"]) + vtrack(T["V2"]) + "".join(vtrack(tr) for tr in T["V3"])
+    audios = (atrack(T["A1"], s["voice_db"]) + atrack(T["A2"], s["music_db"])
+              + "".join(atrack(tr, s["sfx_db"]) for tr in T["A3"]))
+    vfmt = (f"<format><samplecharacteristics><width>{W}</width><height>{H}</height>"
+            f"<pixelaspectratio>square</pixelaspectratio>{x.rate}</samplecharacteristics></format>")
     afmt = "<format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>"
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="4">'
-            f'<sequence id="sequence-1"><name>{escape(lay["name"])}</name><duration>{lay["total"]}</duration>{x.rate}'
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5">'
+            f'<sequence explodedTracks="true"><name>{escape(lay["name"])}</name><duration>{lay["total"]}</duration>{x.rate}'
             f"<media><video>{vfmt}{videos}</video><audio><numOutputChannels>2</numOutputChannels>{afmt}{audios}</audio></media>"
             "</sequence></xmeml>\n")
 
@@ -413,6 +453,31 @@ def export(model: dict, music: list[str], fx: dict, s: dict, log=print) -> list[
         log(f"  {lang['name']}: {len(lay['tracks']['V1'])} кадров, {lay['total'] / lay['fps']:.1f} c")
         done.append(path)
     return done
+
+
+def diag(model: dict, li: int, music: list[str], fx: dict, s: dict) -> str:
+    """Тестовые XML по одной фиче — если Premiere не открывает полный монтаж, видно, на чём он спотыкается."""
+    lay = layout(model["langs"][li], li, music, fx, s)
+    T = lay["tracks"]
+    plain = []  # стоки без смены скорости: длина = исходник (не длиннее клипа)
+    for i in T["V1"]:
+        if i["kind"] == "video":
+            plain.append({**i, "speed": 100, "e": min(i["e"], i["s"] + int(probe(i["path"])["duration"] * lay["fps"]))})
+    empty = {"V1": [], "V2": [], "V3": [], "A1": [], "A2": [], "A3": []}
+    parts = {
+        "1 стоки без скорости": {"V1": plain},
+        "2 стоки со скоростью": {"V1": [i for i in T["V1"] if i["kind"] == "video"]},
+        "3 фото с блюром и наездом": {"V1": [i for i in T["V1"] if i["kind"] == "photo"], "V2": T["V2"]},
+        "4 озвучка и музыка": {"A1": T["A1"], "A2": T["A2"]},
+        "5 переходы": {"V3": T["V3"], "A3": T["A3"]},
+        "6 всё": T,
+    }
+    out = os.path.join(model["root"], "_premiere", "проверка")
+    os.makedirs(out, exist_ok=True)
+    for name, tr in parts.items():
+        with open(os.path.join(out, f"{name}.xml"), "w", encoding="utf-8") as f:
+            f.write(to_xml({**lay, "name": name, "tracks": {**empty, **tr}}, s, os.path.join(model["root"], "_render")))
+    return out
 
 
 def proxy_path(path: str, root: str, h: int) -> str:

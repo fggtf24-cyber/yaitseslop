@@ -178,8 +178,28 @@ button { font:inherit; color:inherit; }
 .trim-tip { position:absolute; top:3px; transform:translateX(-50%); background:#2f2f2f; color:#fff; font-size:12px; padding:2px 8px; border-radius:5px;
   z-index:9; pointer-events:none; white-space:nowrap; }
 .vol { display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--text-2); margin-right:6px; }
-.vol input { width:130px; accent-color:var(--blue); }
-.vol span { min-width:92px; font-variant-numeric:tabular-nums; }
+.vols { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 12px 2px; }
+/* число как в Premiere: тянешь мышью влево-вправо (Shift — точнее) или кликаешь и вписываешь */
+.hot { color:var(--blue); cursor:ew-resize; font-variant-numeric:tabular-nums; border-bottom:1px dashed currentColor; padding:0 1px; white-space:nowrap; user-select:none; }
+.hot input { width:60px; font:inherit; color:var(--text); background:var(--bg-input); border:0; border-radius:3px; padding:0 4px;
+  box-shadow:inset 0 0 0 1px var(--blue); outline:none; }
+/* вкладки мов — как в браузере: прилеплены к верху таймлайна, активная сливается с линейкой */
+.tabs-row { display:grid; grid-template-columns:minmax(320px,560px) minmax(0,1fr); gap:20px; position:relative; z-index:2; margin-top:4px; }
+.tabs { grid-column:2; display:flex; align-items:flex-end; gap:2px; min-width:0; overflow:hidden; }
+.tabs button { border:1px solid var(--border); border-bottom:0; background:var(--bg-side); color:var(--text-2); padding:6px 18px 7px;
+  border-radius:9px 9px 0 0; font-size:13px; font-weight:500; cursor:pointer; margin-bottom:-1px; white-space:nowrap; transition:background .12s, color .12s; }
+.tabs button:hover { color:var(--text); background:var(--bg-hover); }
+.tabs button.on { background:var(--bg); color:var(--text); font-weight:600; padding-bottom:8px; }
+.tabs-row + .tl { border-top-right-radius:8px; }
+/* редактор кадра склейки пресета */
+.cut-ed { margin-top:16px; display:grid; grid-template-columns:minmax(260px,420px) minmax(0,1fr); gap:18px; padding:14px; border-radius:10px; background:var(--bg-callout); }
+.cut-ed .stage { background:#000; }
+.cut-ed .stage video { opacity:1; object-fit:contain; }
+.cut-ed .only-sound { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.5); font-size:14px; }
+.cut-ed input[type=range] { width:100%; accent-color:var(--blue); }
+.cut-ed .row2 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.cut-ed .t { font-weight:600; margin-bottom:8px; }
+.cut-ed .d { color:var(--text-2); font-size:13px; }
 .kb { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:60%; }
 .kb kbd { display:inline-flex; gap:6px; align-items:center; font-size:12.5px; padding:4px 7px; }
 .kb kbd span { cursor:pointer; color:var(--text-3); } .kb kbd span:hover { color:var(--c-red); }
@@ -323,9 +343,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div id="tlBox" hidden>
       <div class="tl-head">
         <h1 class="page-title">Таймлайн</h1>
-        <div class="seg" id="langSeg"></div>
         <div class="sp"></div>
-        <label class="vol" title="Громкость музыки на A2 — и в превью, и в экспорте">🎵 Музыка<input type="range" id="musVol" min="0" max="100" step="1"><span id="musVolV"></span></label>
         <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z">↶ Отменить</button>
         <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этой мовы">🎲 Переходы</button>
         <button class="btn btn-ghost" id="zoomOut" title="Зум −">−</button><button class="btn btn-ghost" id="zoomIn" title="Зум +">＋</button>
@@ -350,10 +368,16 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
             <div class="seg" id="qSeg" title="Качество превью, как в After Effects: ½ ⅓ ¼ играют лёгкие прокси вместо исходников (на экспорт не влияет)">
               <button data-q="1">Полное</button><button data-q="2">½</button><button data-q="3">⅓</button><button data-q="4">¼</button></div>
           </div>
+          <div class="vols" title="Громкость — и в превью, и в экспорте (Audio Levels в Premiere). Тяни число мышью или кликни и впиши">
+            <span class="vol">🎙 Озвучка <span class="hot" data-db="voice_db"></span></span>
+            <span class="vol">🎵 Музыка <span class="hot" data-db="music_db"></span></span>
+            <span class="vol">✨ Переходы <span class="hot" data-db="sfx_db"></span></span>
+          </div>
           <div class="insp" id="insp"></div>
         </div>
       </div>
       <audio id="aV" preload="auto"></audio><audio id="aM" preload="auto"></audio>
+      <div class="tabs-row"><div class="tabs" id="langSeg"></div></div>
       <div class="tl"><div class="tl-labels" id="tlLabels"></div><div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner"></div></div></div>
       <div class="keys" id="keysHint"></div>
       <div class="result" style="margin-top:16px" hidden></div>
@@ -379,14 +403,15 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <!-- Переходы -->
   <section class="view page" id="view-fx" hidden>
     <h1 class="page-title">Переходы</h1>
-    <p class="page-sub">Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится случайный пресет, по центру склейки.</p>
+    <p class="page-sub">Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится случайный пресет так, чтобы его <b>кадр склейки</b> пришёлся ровно на смену стока.</p>
     <div class="callout"><span class="emoji">💡</span><span>«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе.
 Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом <b>Screen</b>: чёрное становится прозрачным.</span></div>
     <h2 class="section-title">Пресеты<button class="btn btn-primary" data-act="import_preset">＋ Импорт</button></h2>
-    <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 110px 40px">
-      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico">♪</span>Звук</div><div><span class="col-ico">▣</span>Оверлей</div><div></div></div>
+    <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 90px 170px 40px">
+      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico">♪</span>Звук</div><div><span class="col-ico">▣</span>Оверлей</div><div><span class="col-ico">✂</span>Склейка</div><div></div></div>
       <div id="fxRows"></div>
     </div>
+    <div id="cutEd" hidden></div>
   </section>
 
   <!-- Настройки -->
@@ -415,7 +440,9 @@ const SETTINGS = [
   ['blur', 'Блюр фона', 'Радиус размытия дубля под фото', 'px', 5],
   ['darken', 'Затемнение фона', '', '%', 5],
   ['Музыка'],
-  ['music_level', 'Громкость музыки', '100 = как в файле', '%', 5],
+  ['voice_db', 'Громкость озвучки', 'Тяни число мышью или кликни и впиши, как в Premiere', 'dB'],
+  ['music_db', 'Громкость музыки', '', 'dB'],
+  ['sfx_db', 'Громкость звуков переходов', '', 'dB'],
   ['music_per_lang', 'Своя очередь для каждой мовы', 'Мова 2 начинает со второго трека, мова 3 — с третьего… чтобы ролики не совпадали'],
 ];
 // горячие клавиши: по умолчанию как в Premiere Pro (Windows); свои — в настройках, хранятся в settings.keys
@@ -475,6 +502,7 @@ function render(st) {
     || '<div class="db-empty">В папке нет аудио</div>';
   $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row"><div class="name">✨ ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
     <div>${p.overlay ? '<span class="tag purple">есть</span>' : '<span class="tag gray">нет</span>'}</div>
+    <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">✂ кадр ${Math.round(p.cut * S.settings.fps)} из ${Math.max(1, Math.round(p.dur * S.settings.fps))}</button></div>
     <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">✕</button></div></div>`).join('')
     || '<div class="db-empty">Пока пусто — склейки будут без звуков</div>';
   $('#bLangs').textContent = st.langs.length || ''; $('#bMusic').textContent = st.music.length || ''; $('#bFx').textContent = st.presets.length || '';
@@ -509,9 +537,10 @@ function onStocks(r) {
 function renderSettings() {
   $('#settings').innerHTML = SETTINGS.map(([k, label, desc, unit, step]) => !label ? `<h2 class="section-title">${k}</h2>`
     : `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div>${desc ? `<div class="set-desc">${desc}</div>` : ''}</div>
-      ${unit === undefined ? `<div class="switch${S.settings[k] ? ' on' : ''}" data-sw="${k}"></div>`
+      ${unit === 'dB' ? `<span class="hot" data-db="${k}"></span>` : unit === undefined ? `<div class="switch${S.settings[k] ? ' on' : ''}" data-sw="${k}"></div>`
         : `<label class="num"><input type="number" step="${step}" min="0" data-k="${k}" value="${S.settings[k]}"><span style="width:24px">${unit}</span></label>`}</div>`).join('');
   renderKeys();
+  drawHots();
 }
 function renderKeys() {
   $('#keysBox').innerHTML = ACTIONS.map(([id, label]) => `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div></div>
@@ -679,7 +708,6 @@ function keysHint() {
     ${k('undo')} отменить · ${k('zoomIn')}${k('zoomOut')}${k('fit')} зум, Alt/Ctrl+колесо — тоже · клавиши меняются в «Настройках»<br>
     Тащи кадр — поменять порядок · тащи край кадра на V1 или ромбик — сдвинуть склейку (двойной клик — авто-длина) · клик по линейке — перемотка`;
 }
-function volLabel(v) { return `${Math.round(v)}%` + (v > 0 ? ` (${(20 * Math.log10(v / 100)).toFixed(1)} dB)` : ' (выкл)'); }
 function drawTimeline() {
   if (!LAY || !MODEL) return;
   $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">Мова ${esc(l.name)}</button>`).join('');
@@ -715,9 +743,7 @@ function drawTimeline() {
   }
   $('#tlInner').innerHTML = html + '<div class="ph" id="ph"></div>';
   $('#tlInner').style.width = W + 'px';
-  const mv = $('#musVol'), ml = S.settings.music_level;
-  if (document.activeElement !== mv) mv.value = Math.min(100, ml);
-  $('#musVolV').textContent = volLabel(ml);
+  drawHots();
   keysHint();
   drawInspector();
   PH = Math.min(PH, Math.max(0, LAY.total - 1));
@@ -866,12 +892,118 @@ document.addEventListener('keydown', e => {
 $('#undoBtn').onclick = undo;
 $('#fitBtn').onclick = DO.fit;
 $('#zoomIn').onclick = DO.zoomIn; $('#zoomOut').onclick = DO.zoomOut;
-$('#musVol').oninput = e => {
-  const v = +e.target.value; S.settings.music_level = v;
-  $('#musVolV').textContent = volLabel(v); aM.volume = Math.min(1, v / 100);
-  const inp = $('[data-k="music_level"]'); if (inp) inp.value = v;
-};
-$('#musVol').onchange = e => api.set('music_level', +e.target.value);
+// ---------------------------------------------------------------- громкость в dB, как в Premiere
+const gainOf = db => Math.pow(10, (+db || 0) / 20);
+const dbText = v => ((+v > 0 ? '+' : '') + (+v || 0).toFixed(1) + ' dB');
+function drawHots() {
+  if (!S) return;
+  document.querySelectorAll('.hot[data-db]').forEach(h => { if (!h.querySelector('input')) h.textContent = dbText(S.settings[h.dataset.db]); });
+  aV.volume = Math.min(1, gainOf(S.settings.voice_db)); aM.volume = Math.min(1, gainOf(S.settings.music_db));
+}
+function setDb(k, v, save) {
+  S.settings[k] = Math.max(-60, Math.min(12, Math.round(v * 10) / 10));
+  drawHots();
+  if (save) api.set(k, S.settings[k]);
+}
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.hot[data-db]');
+  if (!h || h.querySelector('input')) return;
+  e.preventDefault();
+  const k = h.dataset.db, x0 = e.clientX, v0 = +S.settings[k] || 0;
+  let moved = false;
+  const mv = ev => { const dx = ev.clientX - x0; if (Math.abs(dx) > 2) moved = true; if (moved) setDb(k, v0 + dx * (ev.shiftKey ? 0.01 : 0.1), false); };
+  const up = () => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+    if (moved) api.set(k, S.settings[k]); else editHot(h);
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});
+function editHot(h) {
+  const k = h.dataset.db;
+  h.innerHTML = `<input value="${(+S.settings[k] || 0).toFixed(1)}">`;
+  const i = h.querySelector('input');
+  i.focus(); i.select();
+  let closed = false;
+  const done = ok => {
+    if (closed) return; closed = true;
+    const v = parseFloat(i.value.replace(',', '.'));
+    h.innerHTML = '';
+    if (ok && isFinite(v)) setDb(k, v, true); else drawHots();
+  };
+  i.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
+  i.onblur = () => done(true);
+}
+
+// ---------------------------------------------------------------- кадр склейки пресета
+let CE = null;  // {p, fps, n, f, el, snd}
+function openCut(name) {
+  const p = S.presets.find(x => x.name === name);
+  if (!p) return;
+  closeCut();
+  const fps = +S.settings.fps || 25, n = Math.max(1, Math.round(p.dur * fps));
+  CE = { p, fps, n, f: Math.min(n - 1, Math.round(p.cut * fps)) };
+  const box = $('#cutEd');
+  box.hidden = false;
+  box.innerHTML = `<div class="cut-ed">
+    <div class="stage">${p.video ? '<video id="cutV" preload="auto" playsinline></video>' : '<audio id="cutV" preload="auto"></audio><div class="only-sound">♪ только звук</div>'}</div>
+    <div>
+      <div class="t">✂ Кадр склейки — «${esc(p.name)}»</div>
+      <div class="d">Этот кадр перехода встанет ровно на смену стока. ← → — по кадру, Shift — по 10.</div>
+      <input type="range" id="cutR" min="0" max="${n - 1}" step="1" style="margin-top:12px">
+      <div class="row2">
+        <span class="d">Кадр</span><label class="num"><input type="number" id="cutF" min="0" max="${n - 1}" step="1"></label>
+        <span class="d">из ${n} · <span id="cutT"></span></span>
+      </div>
+      <div class="row2">
+        <button class="btn btn-secondary" id="cutPrev" title="←">◀ кадр</button><button class="btn btn-secondary" id="cutNext" title="→">кадр ▶</button>
+        <button class="btn btn-secondary" id="cutPlay">▶ Проиграть</button>
+        <button class="btn btn-primary" id="cutSave">Склейка здесь</button>
+        <button class="btn btn-ghost" id="cutClose">Закрыть</button>
+      </div>
+      <div class="d" id="cutSaved" style="margin-top:8px"></div>
+    </div></div>`;
+  CE.el = $('#cutV');
+  CE.el.src = murl(p.media);
+  if (p.snd && p.snd !== p.media) CE.snd = new Audio(murl(p.snd));
+  CE.el.onloadedmetadata = () => seekCut(CE.f);
+  CE.el.onended = () => seekCut(CE.f);
+  $('#cutR').oninput = e => seekCut(+e.target.value);
+  $('#cutF').onchange = e => seekCut(+e.target.value);
+  $('#cutF').onkeydown = e => e.stopPropagation();
+  $('#cutPrev').onclick = () => seekCut(CE.f - 1);
+  $('#cutNext').onclick = () => seekCut(CE.f + 1);
+  $('#cutPlay').onclick = () => {
+    CE.el.currentTime = 0; CE.el.play().catch(() => {});
+    if (CE.snd) { CE.snd.currentTime = 0; CE.snd.play().catch(() => {}); }
+  };
+  $('#cutSave').onclick = async () => {
+    const st = await api.set_cut(p.name, CE.f / CE.fps);
+    render(st); CE.p = st.presets.find(x => x.name === p.name) || p; savedCut();
+    toast(`«${p.name}»: склейка на кадре ${CE.f}`);
+  };
+  $('#cutClose').onclick = closeCut;
+  savedCut();
+  seekCut(CE.f);
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function savedCut() { $('#cutSaved').textContent = `Сейчас склейка на кадре ${Math.round(CE.p.cut * CE.fps)}`; }
+function seekCut(f) {
+  if (!CE) return;
+  CE.f = Math.max(0, Math.min(CE.n - 1, Math.round(f)));
+  $('#cutR').value = CE.f; $('#cutF').value = CE.f;
+  $('#cutT').textContent = (CE.f / CE.fps).toFixed(2) + ' c';
+  CE.el.pause(); if (CE.snd) CE.snd.pause();
+  try { CE.el.currentTime = (CE.f + 0.5) / CE.fps; } catch (_) {}
+}
+function closeCut() {
+  if (CE) { CE.el.pause(); if (CE.snd) CE.snd.pause(); CE = null; }
+  $('#cutEd').hidden = true; $('#cutEd').innerHTML = '';
+}
+document.addEventListener('keydown', e => {
+  if (!CE || $('#view-fx').hidden || e.target.matches('input, select, textarea')) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); seekCut(CE.f + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); }
+  if (e.code === 'Space') { e.preventDefault(); CE.el.paused ? $('#cutPlay').click() : seekCut(CE.f); }
+});
 $('#qSeg').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { api.set('preview_q', +b.dataset.q); setQuality(b.dataset.q); } };
 $('#keysReset').onclick = () => { REBIND = null; saveKeys(null); toast('Клавиши как в Premiere'); };
 $('#rollBtn').onclick = () => {
@@ -896,6 +1028,7 @@ function sfxPreload() { for (const lane of LAY.tracks.A3) for (const x of lane) 
 function sfxPlay(p) {
   let a = SFX[p] || (SFX[p] = new Audio(murl(p)));
   if (!a.paused) a = a.cloneNode();  // тот же звук ещё играет на прошлой склейке
+  a.volume = Math.min(1, gainOf(S.settings.sfx_db));
   a.currentTime = 0; a.play().catch(() => {});
 }
 async function setQuality(q) {
@@ -950,7 +1083,7 @@ function frame(play) {
     const nx = T.V3.flat().filter(i => i.s > t).sort((a, b) => a.s - b.s)[0];
     if (nx && ov.dataset.p !== nx.path) { setSrc(ov, nx.path); try { ov.currentTime = 0; } catch (_) {} }
   }
-  for (const [el, list, vol] of [[aV, T.A1, 1], [aM, T.A2, Math.min(1, st.music_level / 100)]]) {
+  for (const [el, list, vol] of [[aV, T.A1, Math.min(1, gainOf(st.voice_db))], [aM, T.A2, Math.min(1, gainOf(st.music_db))]]) {
     const a = at(list, t);
     if (a) { el.volume = vol; syncEl(el, a.path, (t - a.s) / fps, R, play); } else stopEl(el);
   }
@@ -1030,12 +1163,17 @@ function onDone(r) {
   busy(false);
   showResult(`<div class="callout"><span class="emoji">✅</span><div><b>Готово: ${r.paths.length} XML.</b>
     В Premiere: File → Import → выбери XML, каждая мова откроется своей секвенцией.<br>
-    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button></div></div>`);
+    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button>
+    <button class="btn btn-ghost" style="margin-top:10px" data-diag="1" title="6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина">Premiere не открывает? Тестовые XML</button></div></div>`);
+  document.querySelectorAll('[data-diag]').forEach(b => b.onclick = async () => {
+    try { await api.diag(MODEL, CUR); toast('Тестовые XML — в _premiere/проверка'); } catch (e) { toast('Ошибка: ' + (e.message || e)); }
+  });
 }
 function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); showResult(`<div class="callout err"><span class="emoji">⚠️</span><div>${esc(e)}</div></div>`); }
 
 document.addEventListener('click', async e => {
   const op = e.target.closest('[data-open]'); if (op) return api.open_path(op.dataset.open);
+  const ce = e.target.closest('[data-cutedit]'); if (ce) return openCut(ce.dataset.cutedit);
   const sp = e.target.closest('[data-stpick]'); if (sp) return render(await api.stock_pick(sp.dataset.stpick));
   const ur = e.target.closest('[data-useroot]'); if (ur) { render(await api.use_root(ur.dataset.useroot)); return go('build'); }
   const vo = e.target.closest('[data-voice]'); if (vo) return render(await api.pick_voice(vo.dataset.voice));
