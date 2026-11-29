@@ -1030,11 +1030,20 @@ function setSrc(el, p) {  // видео берут прокси, если он �
 }
 const SFX = {};  // звуки переходов грузим заранее, иначе на склейке ждём загрузку — отсюда лаг
 function sfxPreload() { for (const lane of LAY.tracks.A3) for (const x of lane) if (!SFX[x.path]) { SFX[x.path] = new Audio(murl(x.path)); SFX[x.path].preload = 'auto'; } }
-function sfxPlay(p) {
+const SFX_ON = new Set();  // звучащие сейчас — чтобы пауза и перемотка их глушили
+function sfxPlay(p, off = 0) {
   let a = SFX[p] || (SFX[p] = new Audio(murl(p)));
   if (!a.paused) a = a.cloneNode();  // тот же звук ещё играет на прошлой склейке
   a.volume = Math.min(1, gainOf(S.settings.sfx_db));
-  a.currentTime = 0; a.play().catch(() => {});
+  a.playbackRate = PLAY ? PLAY.r : 1;
+  a.currentTime = off; a.play().catch(() => {});
+  SFX_ON.add(a); a.onended = () => SFX_ON.delete(a);
+}
+function sfxStop() { SFX_ON.forEach(a => a.pause()); SFX_ON.clear(); }
+function sfxResume() {  // старт/перемотка посреди перехода — звук с нужного места, а не тишина
+  sfxStop();
+  for (const lane of LAY.tracks.A3) for (const x of lane)
+    if (x.s <= PH && PH < x.e) sfxPlay(x.path, (PH - x.s) / LAY.fps);
 }
 async function setQuality(q) {
   q = +q || 1; S.settings.preview_q = q;
@@ -1128,18 +1137,20 @@ function play(dir = 1) {  // как J/L в Premiere: повторное нажа
     if (dir < 0) [...decks, ov, aV, aM].forEach(stopEl);
   }
   Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH });
+  if (dir > 0) sfxResume(); else sfxStop();
   $('#playBtn').textContent = (dir < 0 ? '◀ ' : '⏸ ') + (PLAY.r > 1 ? `×${PLAY.r}` : dir < 0 ? 'Назад' : 'Пауза');
   if (!was) requestAnimationFrame(tick);
 }
 function pause() {
   PLAY = null;
-  [...decks, ov, aV, aM].forEach(stopEl);
+  [...decks, ov, aV, aM].forEach(stopEl); sfxStop();
   $('#playBtn').textContent = '▶ Play';
   frame(false); updatePH();
 }
 function seek(t) {
   PH = Math.max(0, Math.min(t, LAY.total - 1));
-  if (PLAY) Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH });
+  if (PLAY) { Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH }); if (PLAY.dir > 0) sfxResume(); }
+  else sfxStop();
   frame(!!PLAY); updatePH();
 }
 const jumpCut = dir => {
