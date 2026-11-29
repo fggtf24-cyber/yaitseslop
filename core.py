@@ -201,10 +201,12 @@ def render_photo(src: str, out_dir: str, s: dict) -> tuple[str, str]:
 
 # ------------------------------------------------------------------ XML
 def pathurl(path: str) -> str:
+    # Premiere не декодирует %26 обратно в & (файл «теряется»), поэтому знаки, допустимые в именах Windows, оставляем как есть
     p = os.path.abspath(path).replace("\\", "/")
+    safe = "/&'()!,;=+@$~[]{}"
     if len(p) > 1 and p[1] == ":":
-        return "file://localhost/" + p[0] + "%3a" + quote(p[2:], safe="/")
-    return "file://localhost" + quote(p, safe="/")
+        return "file://localhost/" + p[0] + "%3a" + quote(p[2:], safe=safe)
+    return "file://localhost" + quote(p, safe=safe)
 
 
 TICKS = 254016000000  # тиков Premiere в секунде
