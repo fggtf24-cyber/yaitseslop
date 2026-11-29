@@ -101,6 +101,15 @@ button { font:inherit; color:inherit; }
 .db-row:hover .x { opacity:1; }
 .db-empty { color:var(--text-3); font-size:14px; padding:10px 8px; border-bottom:1px solid var(--border); }
 .icon-btn { width:28px; height:28px; border:0; background:transparent; border-radius:4px; cursor:pointer; color:var(--text-2); }
+.ic { width:16px; height:16px; flex:none; vertical-align:-3px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.ic .f { fill:currentColor; stroke:none; }
+.item .em .ic { width:18px; height:18px; }
+.drop-art .ic { width:26px; height:26px; color:var(--text-2); }
+.callout .emoji .ic { width:18px; height:18px; vertical-align:-4px; }
+.col-ico .ic { width:13px; height:13px; vertical-align:-2px; }
+.path > .pi { display:grid; color:var(--text-2); }
+.icon-btn .ic { width:14px; height:14px; }
+.cn .ic { width:12px; height:12px; vertical-align:-2px; }
 .icon-btn:hover { background:var(--bg-hover); color:var(--text); }
 
 .tag { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:3px; font-size:13px; white-space:nowrap; }
@@ -247,17 +256,17 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div><div class="wname">Яйцеслоп</div><div class="wstat" id="wstat"><span class="sdot"></span><span id="wstatText">Готов</span></div></div>
   </div>
   <nav class="nav">
-    <div class="item" data-go="stocks"><span class="em">📥</span><span>Стоки</span><span class="badge" id="bStock"></span></div>
-    <div class="item on" data-go="build"><span class="em">🎬</span><span>Сборка</span><span class="badge" id="bLangs"></span></div>
-    <div class="item" data-go="timeline"><span class="em">🎞️</span><span>Таймлайн</span><span class="badge" id="bTl"></span></div>
-    <div class="item" data-go="music"><span class="em">🎵</span><span>Музыка</span><span class="badge" id="bMusic"></span></div>
-    <div class="item" data-go="fx"><span class="em">✨</span><span>Переходы</span><span class="badge" id="bFx"></span></div>
+    <div class="item" data-go="stocks"><span class="em"><i data-ic="download"></i></span><span>Стоки</span><span class="badge" id="bStock"></span></div>
+    <div class="item on" data-go="build"><span class="em"><i data-ic="clapper"></i></span><span>Сборка</span><span class="badge" id="bLangs"></span></div>
+    <div class="item" data-go="timeline"><span class="em"><i data-ic="film"></i></span><span>Таймлайн</span><span class="badge" id="bTl"></span></div>
+    <div class="item" data-go="music"><span class="em"><i data-ic="music"></i></span><span>Музыка</span><span class="badge" id="bMusic"></span></div>
+    <div class="item" data-go="fx"><span class="em"><i data-ic="sparkles"></i></span><span>Переходы</span><span class="badge" id="bFx"></span></div>
     <div class="navsep"></div>
-    <div class="item" data-go="settings"><span class="em">⚙️</span><span>Настройки</span></div>
+    <div class="item" data-go="settings"><span class="em"><i data-ic="sliders"></i></span><span>Настройки</span></div>
   </nav>
   <div style="flex:1"></div>
   <div class="dcard" id="updCard" hidden>
-    <div class="dtop">⬆️ <span id="updTitle"></span></div>
+    <div class="dtop"><i data-ic="upCircle"></i> <span id="updTitle"></span></div>
     <div class="dsub" id="updNotes"></div>
     <button class="btn btn-primary" id="updBtn" style="margin-top:10px;width:100%;justify-content:center"></button>
   </div>
@@ -288,8 +297,8 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
       <div class="insp" style="margin:0;padding:0;min-height:0;background:none"><select data-st="stock_max_w">
         <option value="1920">до Full HD</option><option value="1280">до 720p</option><option value="0">максимальное (4K)</option></select></div></div>
     <div class="page-actions">
-      <button class="btn btn-primary btn-lg" id="stockBtn">📥 Скачать стоки</button>
-      <button class="btn btn-secondary btn-lg" id="stockStop" hidden>⏹ Стоп</button>
+      <button class="btn btn-primary btn-lg" id="stockBtn"><i data-ic="download"></i> Скачать стоки</button>
+      <button class="btn btn-secondary btn-lg" id="stockStop" hidden><i data-ic="stop"></i> Стоп</button>
       <span class="hint" id="stockHint"></span>
     </div>
     <div class="result" style="margin-top:20px" hidden></div>
@@ -302,16 +311,16 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <p class="page-sub">Стоки и фото из папок — на таймлайн под озвучку, с музыкой и переходами. На выходе XML для Premiere Pro.</p>
 
     <div class="drop-empty" id="rootEmpty" data-act="pick_root">
-      <div class="drop-art">📁</div>
+      <div class="drop-art"><i data-ic="folder"></i></div>
       <div class="drop-title">Выбери папку с языками</div>
-      <div class="drop-hint">«Готовые папки» из sorter.py: <b>язык / глава / 1.mp4, 2.jpg…</b><br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой 📁 в строке языка.</div>
+      <div class="drop-hint">«Готовые папки» из sorter.py: <b>язык / глава / 1.mp4, 2.jpg…</b><br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой <i data-ic="folder"></i> в строке языка.</div>
       <button class="btn btn-secondary">Выбрать папку</button>
     </div>
     <div id="rootBox" hidden>
-      <div class="path"><span>📁</span><span class="p" id="rootPath"></span><button class="btn btn-ghost" data-act="pick_root">Сменить</button></div>
+      <div class="path"><span class="pi"><i data-ic="folder"></i></span><span class="p" id="rootPath"></span><button class="btn btn-ghost" data-act="pick_root">Сменить</button></div>
       <div class="db" style="--cols:minmax(0,1fr) 80px 80px 80px 260px">
         <div class="db-head"><div><span class="col-ico">Aa</span>Язык</div><div><span class="col-ico">#</span>Глав</div>
-          <div><span class="col-ico">#</span>Стоков</div><div><span class="col-ico">#</span>Фото</div><div><span class="col-ico">◉</span>Озвучка</div></div>
+          <div><span class="col-ico">#</span>Стоков</div><div><span class="col-ico">#</span>Фото</div><div><span class="col-ico"><i data-ic="mic"></i></span>Озвучка</div></div>
         <div id="langRows"></div>
       </div>
     </div>
@@ -336,7 +345,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <!-- Таймлайн -->
   <section class="view wide" id="view-timeline" hidden>
     <div class="drop-empty" id="tlEmpty" data-go="build" style="margin-top:40px">
-      <div class="drop-art">🎞️</div><div class="drop-title">Таймлайна пока нет</div>
+      <div class="drop-art"><i data-ic="film"></i></div><div class="drop-title">Таймлайна пока нет</div>
       <div class="drop-hint">Выбери папку и нажми «Собрать таймлайн» на вкладке «Сборка»</div>
       <button class="btn btn-secondary">К сборке</button>
     </div>
@@ -344,10 +353,10 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
       <div class="tl-head">
         <h1 class="page-title">Таймлайн</h1>
         <div class="sp"></div>
-        <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z">↶ Отменить</button>
-        <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этого языка">🎲 Переходы</button>
-        <button class="btn btn-ghost" id="zoomOut" title="Зум −">−</button><button class="btn btn-ghost" id="zoomIn" title="Зум +">＋</button>
-        <button class="btn btn-ghost" id="fitBtn" title="Вписать весь ролик">⤢ Вписать</button>
+        <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z"><i data-ic="undo"></i> Отменить</button>
+        <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этого языка"><i data-ic="dice"></i> Переходы</button>
+        <button class="btn btn-ghost" id="zoomOut" title="Зум −"><i data-ic="minus"></i></button><button class="btn btn-ghost" id="zoomIn" title="Зум +"><i data-ic="plus"></i></button>
+        <button class="btn btn-ghost" id="fitBtn" title="Вписать весь ролик"><i data-ic="fit"></i> Вписать</button>
         <button class="btn btn-primary" id="exportBtn">Экспорт в Premiere</button>
       </div>
       <div class="stats" id="tlStats"></div>
@@ -361,17 +370,17 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
         <div>
           <div class="tc" id="tc"></div>
           <div class="transport">
-            <button class="btn btn-secondary" id="toStart" title="Home">⏮</button>
-            <button class="btn btn-secondary" id="prevCut" title="К предыдущей склейке">⇤</button>
-            <button class="btn btn-primary" id="playBtn" title="Пробел">▶ Play</button>
-            <button class="btn btn-secondary" id="nextCut" title="К следующей склейке">⇥</button>
+            <button class="btn btn-secondary" id="toStart" title="Home"><i data-ic="toStart"></i></button>
+            <button class="btn btn-secondary" id="prevCut" title="К предыдущей склейке"><i data-ic="prevCut"></i></button>
+            <button class="btn btn-primary" id="playBtn" title="Пробел"><i data-ic="play"></i> Play</button>
+            <button class="btn btn-secondary" id="nextCut" title="К следующей склейке"><i data-ic="nextCut"></i></button>
             <div class="seg" id="qSeg" title="Качество превью, как в After Effects: ½ ⅓ ¼ играют лёгкие прокси вместо исходников (на экспорт не влияет)">
               <button data-q="1">Полное</button><button data-q="2">½</button><button data-q="3">⅓</button><button data-q="4">¼</button></div>
           </div>
           <div class="vols" title="Громкость — и в превью, и в экспорте (Audio Levels в Premiere). Тяни число мышью или кликни и впиши">
-            <span class="vol">🎙 Озвучка <span class="hot" data-db="voice_db"></span></span>
-            <span class="vol">🎵 Музыка <span class="hot" data-db="music_db"></span></span>
-            <span class="vol">✨ Переходы <span class="hot" data-db="sfx_db"></span></span>
+            <span class="vol"><i data-ic="mic"></i> Озвучка <span class="hot" data-db="voice_db"></span></span>
+            <span class="vol"><i data-ic="music"></i> Музыка <span class="hot" data-db="music_db"></span></span>
+            <span class="vol"><i data-ic="sparkles"></i> Переходы <span class="hot" data-db="sfx_db"></span></span>
           </div>
           <div class="insp" id="insp"></div>
         </div>
@@ -390,12 +399,12 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <h1 class="page-title">Музыка</h1>
     <p class="page-sub">Треки идут подложкой друг за другом в этом порядке, пока не закончится озвучка.</p>
     <div class="drop-empty" id="musicEmpty" data-act="pick_music">
-      <div class="drop-art">🎵</div><div class="drop-title">Выбери папку с музыкой</div>
+      <div class="drop-art"><i data-ic="music"></i></div><div class="drop-title">Выбери папку с музыкой</div>
       <div class="drop-hint">mp3, wav, m4a, flac, ogg</div><button class="btn btn-secondary">Выбрать папку</button>
     </div>
     <div id="musicBox" hidden>
-      <div class="path"><span>🎵</span><span class="p" id="musicPath"></span><button class="btn btn-ghost" data-act="pick_music">Сменить</button></div>
-      <h2 class="section-title">Порядок<button class="btn btn-primary" data-act="shuffle">🎲 Перемешать</button></h2>
+      <div class="path"><span class="pi"><i data-ic="music"></i></span><span class="p" id="musicPath"></span><button class="btn btn-ghost" data-act="pick_music">Сменить</button></div>
+      <h2 class="section-title">Порядок<button class="btn btn-primary" data-act="shuffle"><i data-ic="shuffle"></i> Перемешать</button></h2>
       <div class="db" style="--cols:48px minmax(0,1fr)"><div id="musicRows"></div></div>
     </div>
   </section>
@@ -404,11 +413,11 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <section class="view page" id="view-fx" hidden>
     <h1 class="page-title">Переходы</h1>
     <p class="page-sub">Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится случайный пресет так, чтобы его <b>кадр склейки</b> пришёлся ровно на смену стока.</p>
-    <div class="callout"><span class="emoji">💡</span><span>«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе.
+    <div class="callout"><span class="emoji"><i data-ic="bulb"></i></span><span>«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе.
 Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом <b>Screen</b>: чёрное становится прозрачным.</span></div>
     <h2 class="section-title">Пресеты<button class="btn btn-primary" data-act="import_preset">＋ Импорт</button></h2>
     <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 90px 170px 40px">
-      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico">♪</span>Звук</div><div><span class="col-ico">▣</span>Оверлей</div><div><span class="col-ico">✂</span>Склейка</div><div></div></div>
+      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico"><i data-ic="music"></i></span>Звук</div><div><span class="col-ico"><i data-ic="image"></i></span>Оверлей</div><div><span class="col-ico"><i data-ic="scissors"></i></span>Склейка</div><div></div></div>
       <div id="fxRows"></div>
     </div>
     <div id="cutEd" hidden></div>
@@ -427,6 +436,40 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 </div>
 
 <script>
+const IC = {  // тонкие иконки в духе Lucide: красятся под тему через currentColor
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+  clapper: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9M12.4 3.4l3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+  sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
+  upCircle: '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/>',
+  stop: '<rect class="f" x="6" y="6" width="12" height="12" rx="2"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle class="f" cx="8" cy="8" r="1.4"/><circle class="f" cx="16" cy="8" r="1.4"/><circle class="f" cx="12" cy="12" r="1.4"/><circle class="f" cx="8" cy="16" r="1.4"/><circle class="f" cx="16" cy="16" r="1.4"/>',
+  shuffle: '<path d="m18 14 4 4-4 4M18 2l4 4-4 4"/><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22M2 6h1.4c1.3 0 2.5.6 3.3 1.7l.6.8M22 18h-6c-1.3 0-2.5-.6-3.3-1.7l-.6-.8"/>',
+  minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14M12 5v14"/>',
+  fit: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+  toStart: '<path d="M5 4v16"/><path class="f" d="M19 5.5v13a1 1 0 0 1-1.5.9L7.5 12.9a1 1 0 0 1 0-1.8l10-6.5a1 1 0 0 1 1.5.9Z"/>',
+  prevCut: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>', nextCut: '<path d="m6 17 5-5-5-5M13 17l5-5-5-5"/>',
+  play: '<path class="f" d="M7 4.9v14.2a1 1 0 0 0 1.5.9l11.4-7.1a1 1 0 0 0 0-1.8L8.5 4a1 1 0 0 0-1.5.9Z"/>',
+  back: '<path class="f" d="M17 4.9v14.2a1 1 0 0 1-1.5.9L4.1 12.9a1 1 0 0 1 0-1.8L15.5 4a1 1 0 0 1 1.5.9Z"/>',
+  pause: '<rect class="f" x="6" y="4.5" width="4" height="15" rx="1.2"/><rect class="f" x="14" y="4.5" width="4" height="15" rx="1.2"/>',
+  bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5A6 6 0 1 0 7.5 11.5c.8.8 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/>',
+  check: '<circle cx="12" cy="12" r="10"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  alert: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20Z"/>',
+  rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/>',
+  arrowL: '<path d="M19 12H5M12 19l-7-7 7-7"/>', arrowR: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  chevL: '<path d="m15 18-6-6 6-6"/>', chevR: '<path d="m9 18 6-6-6-6"/>',
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+document.querySelectorAll('[data-ic]').forEach(e => { e.outerHTML = ic(e.dataset.ic); });
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SETTINGS = [
@@ -488,22 +531,22 @@ function render(st) {
   if (st.model && !MODEL) setModel(st.model);
   $('#rootEmpty').hidden = !!st.root; $('#rootBox').hidden = !st.root;
   $('#rootPath').textContent = st.root;
-  $('#langRows').innerHTML = st.langs.length ? st.langs.map(l => `<div class="db-row"><div class="name">🌐 ${esc(l.name)}</div>
+  $('#langRows').innerHTML = st.langs.length ? st.langs.map(l => `<div class="db-row"><div class="name">${ic('globe')} ${esc(l.name)}</div>
     <div class="dim">${l.chapters}</div><div class="dim">${l.videos}</div><div class="dim">${l.photos}</div>
     <div style="display:flex;align-items:center;gap:6px" title="${esc(l.voice_dir || '')}">
       ${l.voice ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${esc(l.voice)}</span>` : '<span class="tag red">нет</span>'}
-      <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">📁 ${l.voice_dir ? esc(base(l.voice_dir)) : 'Озвучка'}</button>
-      ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="Отвязать папку озвучки">✕</button>` : ''}</div></div>`).join('')
-    : `<div class="db-empty">${st.root_audio ? 'Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой 📁 в строке языка.'
+      <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">${ic('folder')} ${l.voice_dir ? esc(base(l.voice_dir)) : 'Озвучка'}</button>
+      ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="Отвязать папку озвучки">${ic('x')}</button>` : ''}</div></div>`).join('')
+    : `<div class="db-empty">${st.root_audio ? 'Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой ' + ic('folder') + ' в строке языка.'
       : 'Тут нет папок «язык / глава / 1.mp4…»'}</div>`;
   $('#musicEmpty').hidden = !!st.music_dir; $('#musicBox').hidden = !st.music_dir;
   $('#musicPath').textContent = st.music_dir;
   $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
     || '<div class="db-empty">В папке нет аудио</div>';
-  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row"><div class="name">✨ ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
+  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row"><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
     <div>${p.overlay ? '<span class="tag purple">есть</span>' : '<span class="tag gray">нет</span>'}</div>
-    <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">✂ кадр ${Math.round(p.cut * S.settings.fps)} из ${Math.max(1, Math.round(p.dur * S.settings.fps))}</button></div>
-    <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">✕</button></div></div>`).join('')
+    <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">${ic('scissors')} кадр ${Math.round(p.cut * S.settings.fps)} из ${Math.max(1, Math.round(p.dur * S.settings.fps))}</button></div>
+    <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">${ic('x')}</button></div></div>`).join('')
     || '<div class="db-empty">Пока пусто — склейки будут без звуков</div>';
   $('#bLangs').textContent = st.langs.length || ''; $('#bMusic').textContent = st.music.length || ''; $('#bFx').textContent = st.presets.length || '';
   const noVoice = st.langs.filter(l => !l.voice).length;
@@ -512,7 +555,7 @@ function render(st) {
   $('#openTlBtn').hidden = !MODEL;
   $('#buildHint').textContent = !st.langs.length ? 'Сначала выбери папку' : [
     num(st.langs.length, 'язык', 'языка', 'языков'), st.music.length ? num(st.music.length, 'трек', 'трека', 'треков') : 'без музыки',
-    st.presets.length ? `${st.presets.length} переходов` : 'без переходов', noVoice ? `⚠ без озвучки: ${noVoice}` : ''].filter(Boolean).join(' · ');
+    st.presets.length ? num(st.presets.length, 'переход', 'перехода', 'переходов') : 'без переходов', noVoice ? `⚠ без озвучки: ${noVoice}` : ''].filter(Boolean).join(' · ');
   if (!$('#settings').children.length) renderSettings();
   renderStock();
 }
@@ -528,7 +571,7 @@ function renderStock() {
 }
 function onStocks(r) {
   busy(false); $('#stockStop').hidden = true;
-  showResult(`<div class="callout"><span class="emoji">✅</span><div><b>Готово: ${r.chapters} глав, скачано стоков ${r.stocks}, файлов из материалов ${r.files}.</b>
+  showResult(`<div class="callout"><span class="emoji">${ic('check')}</span><div><b>Готово: ${r.chapters} глав, скачано стоков ${r.stocks}, файлов из материалов ${r.files}.</b>
     ${r.skipped ? `Уже было скачано: ${r.skipped}. ` : ''}${r.missing ? `<br>⚠ Не нашлось в материалах: ${r.missing} — см. лог.` : ''}<br>
     <button class="btn btn-primary" style="margin-top:10px" data-useroot="${esc(r.dir)}">Открыть в «Сборке»</button>
     <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button></div></div>`);
@@ -740,9 +783,9 @@ function drawTimeline() {
       const isShot = it.bi !== undefined, sel = isShot && SEL && !SEL.cut && SEL.bi === it.bi && SEL.si === it.si;
       const th = isShot && THUMBS[it.path] ? `background-image:url(${THUMBS[it.path]});` : '';
       const sp = it.speed ? `<span class="sp${it.speed > 400 || it.speed < 25 ? ' bad' : ''}">${Math.round(it.speed)}%</span>` : '';
-      const name = it.kind === 'top' ? '🖼 ' + base(it.path) : it.kind === 'photo' ? 'блюр-фон' : base(it.path);
+      const name = it.kind === 'top' ? base(it.path) : it.kind === 'photo' ? 'блюр-фон' : base(it.path);
       html += `<div class="clip k-${it.kind}${isShot ? ' shot' : ''}${sel ? ' sel' : ''}" style="left:${x(it.s)}px;width:${Math.max(2, x(it.e - it.s) - 1)}px;${th}"
-        ${isShot ? `data-bi="${it.bi}" data-si="${it.si}"` : ''} title="${esc(base(it.path))}"><span class="cn">${esc(name)}</span>${sp}</div>`;
+        ${isShot ? `data-bi="${it.bi}" data-si="${it.si}"` : ''} title="${esc(base(it.path))}"><span class="cn">${it.kind === 'top' ? ic('image') + ' ' : ''}${esc(name)}</span>${sp}</div>`;
     }
     html += '</div>';
   }
@@ -771,15 +814,15 @@ function drawInspector() {
     const manual = T && (lang().blocks[T.c.bi].shots[T.p.si].len || sh.len);
     el.innerHTML = `<div class="grow"><div class="t">✦ Склейка на ${fmt(it.s / LAY.fps)}</div><div class="d">перед «${esc(base(it.path))}» ·
       ${T ? 'тащи ромбик или край кадра, чтобы сдвинуть' : 'граница главы — не двигается'}</div></div>
-      ${manual ? '<button class="btn btn-ghost" id="cutReset" title="Двойной клик по склейке — то же самое">↺ Авто-длина</button>' : ''}
-      ${fxSelect(sh.fx)}<button class="btn btn-ghost" id="fxRnd">🎲 Случайный</button>`;
+      ${manual ? '<button class="btn btn-ghost" id="cutReset" title="Двойной клик по склейке — то же самое">' + ic('rotate') + ' Авто-длина</button>' : ''}
+      ${fxSelect(sh.fx)}<button class="btn btn-ghost" id="fxRnd">${ic('dice')} Случайный</button>`;
     const cr = $('#cutReset'); if (cr) cr.onclick = () => resetCut(ci);
   } else {
     el.innerHTML = `${THUMBS[it.path] ? `<img src="${THUMBS[it.path]}">` : ''}
       <div class="grow"><div class="t">${esc(base(it.path))}</div>
       <div class="d">${it.kind === 'video' ? `сток · ${len.toFixed(2)} с на таймлайне · скорость ${it.speed}%` : `фото · ${len.toFixed(2)} с · блюр-фон + тень + наезд`}${sh.len ? ' · длина задана руками' : ''}</div></div>
       ${first ? '' : `<span class="d">Переход:</span>${fxSelect(sh.fx)}`}
-      <button class="btn btn-ghost" id="mvL" title="←">←</button><button class="btn btn-ghost" id="mvR" title="→">→</button>
+      <button class="btn btn-ghost" id="mvL" title="←">${ic('arrowL')}</button><button class="btn btn-ghost" id="mvR" title="→">${ic('arrowR')}</button>
       <button class="btn btn-secondary" id="delShot" title="Del">Удалить</button>`;
   }
   const fs = $('#fxSel'); if (fs) fs.onchange = () => change(() => { shot(SEL).fx = fs.value; });
@@ -950,9 +993,9 @@ function openCut(name) {
   const box = $('#cutEd');
   box.hidden = false;
   box.innerHTML = `<div class="cut-ed">
-    <div class="stage">${p.video ? '<video id="cutV" preload="auto" playsinline></video>' : '<audio id="cutV" preload="auto"></audio><div class="only-sound">♪ только звук</div>'}</div>
+    <div class="stage">${p.video ? '<video id="cutV" preload="auto" playsinline></video>' : '<audio id="cutV" preload="auto"></audio><div class="only-sound">' + ic('music') + ' только звук</div>'}</div>
     <div>
-      <div class="t">✂ Кадр склейки — «${esc(p.name)}»</div>
+      <div class="t">${ic('scissors')} Кадр склейки — «${esc(p.name)}»</div>
       <div class="d">Этот кадр перехода встанет ровно на смену стока. ← → — по кадру, Shift — по 10.</div>
       <input type="range" id="cutR" min="0" max="${n - 1}" step="1" style="margin-top:12px">
       <div class="row2">
@@ -960,8 +1003,8 @@ function openCut(name) {
         <span class="d">из ${n} · <span id="cutT"></span></span>
       </div>
       <div class="row2">
-        <button class="btn btn-secondary" id="cutPrev" title="←">◀ кадр</button><button class="btn btn-secondary" id="cutNext" title="→">кадр ▶</button>
-        <button class="btn btn-secondary" id="cutPlay">▶ Проиграть</button>
+        <button class="btn btn-secondary" id="cutPrev" title="←">${ic('chevL')} кадр</button><button class="btn btn-secondary" id="cutNext" title="→">кадр ${ic('chevR')}</button>
+        <button class="btn btn-secondary" id="cutPlay">${ic('play')} Проиграть</button>
         <button class="btn btn-primary" id="cutSave">Склейка здесь</button>
         <button class="btn btn-ghost" id="cutClose">Закрыть</button>
       </div>
@@ -1138,13 +1181,13 @@ function play(dir = 1) {  // как J/L в Premiere: повторное нажа
   }
   Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH });
   if (dir > 0) sfxResume(); else sfxStop();
-  $('#playBtn').textContent = (dir < 0 ? '◀ ' : '⏸ ') + (PLAY.r > 1 ? `×${PLAY.r}` : dir < 0 ? 'Назад' : 'Пауза');
+  $('#playBtn').innerHTML = ic(dir < 0 ? 'back' : 'pause') + ' ' + (PLAY.r > 1 ? `×${PLAY.r}` : dir < 0 ? 'Назад' : 'Пауза');
   if (!was) requestAnimationFrame(tick);
 }
 function pause() {
   PLAY = null;
   [...decks, ov, aV, aM].forEach(stopEl); sfxStop();
-  $('#playBtn').textContent = '▶ Play';
+  $('#playBtn').innerHTML = ic('play') + ' Play';
   frame(false); updatePH();
 }
 function seek(t) {
@@ -1177,7 +1220,7 @@ function showResult(html) { document.querySelectorAll('.result').forEach(r => { 
 async function onModel(m) { busy(false); await setModel(m); render(S); go('timeline'); }
 function onDone(r) {
   busy(false);
-  showResult(`<div class="callout"><span class="emoji">✅</span><div><b>Готово: ${r.paths.length} XML.</b>
+  showResult(`<div class="callout"><span class="emoji">${ic('check')}</span><div><b>Готово: ${r.paths.length} XML.</b>
     В Premiere: File → Import → выбери XML, каждый язык откроется своей секвенцией.<br>
     <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button>
     <button class="btn btn-ghost" style="margin-top:10px" data-diag="1" title="6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина">Premiere не открывает? Тестовые XML</button></div></div>`);
@@ -1185,7 +1228,7 @@ function onDone(r) {
     try { await api.diag(MODEL, CUR); toast('Тестовые XML — в _premiere/проверка'); } catch (e) { toast('Ошибка: ' + (e.message || e)); }
   });
 }
-function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); showResult(`<div class="callout err"><span class="emoji">⚠️</span><div>${esc(e)}</div></div>`); }
+function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); showResult(`<div class="callout err"><span class="emoji">${ic('alert')}</span><div>${esc(e)}</div></div>`); }
 
 document.addEventListener('click', async e => {
   const op = e.target.closest('[data-open]'); if (op) return api.open_path(op.dataset.open);
