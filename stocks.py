@@ -1,5 +1,5 @@
-"""Стоки по нотбуку — то же, что sorter.py: мова / глава / 1.mp4, 2.jpg…
-Глава — строка с «Вступ»/«Глава» и ### или **; «Пошуковий запит: …» — сток с Pexels (у каждой мовы свой вариант);
+"""Стоки по нотбуку — то же, что sorter.py: язык / глава / 1.mp4, 2.jpg…
+Глава — строка с «Вступ»/«Глава» и ### или **; «Пошуковий запит: …» — сток с Pexels (у каждого языка свой вариант);
 «Файл: …» — копия из папки материалов. Нумерация кадров сквозная внутри главы."""
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def run(story: str, materials: str, out: str, key: str, langs: int = 3, min_dur:
                 if os.path.isfile(p):
                     continue
                 bf = best_file(v, max_w)
-                log(f"      мова {i + 1}: {v.get('duration')} с, {bf.get('width')}×{bf.get('height')} → {ch}/{os.path.basename(p)}")
+                log(f"      язык {i + 1}: {v.get('duration')} с, {bf.get('width')}×{bf.get('height')} → {ch}/{os.path.basename(p)}")
                 try:
                     download(bf["link"], p, stop)
                     stats["stocks"] += 1

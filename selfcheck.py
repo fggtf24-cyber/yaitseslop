@@ -62,7 +62,7 @@ assert lay["total"] == 500 and [i["speed"] for i in lay["tracks"]["V1"]] == [50.
 assert not lay["tracks"]["V2"] and len(lay["cuts"]) == 1
 lang["blocks"][0]["shots"][1]["fx"] = ""  # склейка без перехода
 assert not core.layout(lang, 0, mus, fx, {})["tracks"]["A3"]
-# у мовы 2 музыка начинается со второго трека
+# у языка 2 музыка начинается со второго трека
 assert core.layout(model["langs"][1], 1, mus, fx, {})["tracks"]["A2"][0]["path"] == mus[1]
 # переход = одно видео со звуком внутри (засветы на чёрном): звук берётся из него же, видео — Screen
 g = os.path.join(tmp, "fx", "burn")
@@ -104,5 +104,5 @@ links = [open(os.path.join(dst, str(li), "0", "1.mp4")).read() for li in (1, 2, 
 assert links == ["hd20", "hd30", "hd5"], links  # сначала длинные (от 15 c), не хватило — короткий; Full HD, а не 4K
 assert os.path.isfile(os.path.join(dst, "2", "0", "2.jpg")) and os.path.isfile(os.path.join(dst, "3", "1", "1.mp4"))
 assert stocks.run(story, mat, dst, "k", 3, 15, 0, log=lambda m: None)["skipped"] == 6  # повторный запуск не качает заново
-assert len(core.scan(dst)) == 3  # Сборка видит три мовы
+assert len(core.scan(dst)) == 3  # Сборка видит три языка
 print("OK", out)

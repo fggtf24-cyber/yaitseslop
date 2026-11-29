@@ -149,7 +149,7 @@ class Api:
                               "voice_dir": l["voice_dir"], "mismatch": bool(l.get("voice_mismatch")),
                               "videos": sum(core.kind(p) == "video" for p in items),
                               "photos": sum(core.kind(p) == "image" for p in items),
-                              "voice": "вся мова" if l["voice"] else f"{voices}/{len(l['chapters'])} глав" if voices else ""})
+                              "voice": "весь язык" if l["voice"] else f"{voices}/{len(l['chapters'])} глав" if voices else ""})
         music = [p for p in self.s["music"] if os.path.isfile(p)]
         root_audio = bool(self.s["root"]) and os.path.isdir(self.s["root"]) and any(
             e.is_file() and core.kind(e.path) == "audio" for e in os.scandir(self.s["root"]))
@@ -218,7 +218,7 @@ class Api:
         return {p["name"]: p for p in core.presets(PRESETS)}
 
     def edit(self, model, li):
-        """Сохранить правку и вернуть раскладку мовы li для таймлайна."""
+        """Сохранить правку и вернуть раскладку языка li для таймлайна."""
         os.makedirs(os.path.dirname(self._edit_path()), exist_ok=True)
         with open(self._edit_path(), "w", encoding="utf-8") as f:
             json.dump(model, f, ensure_ascii=False)
@@ -274,7 +274,7 @@ class Api:
         return self.state()
 
     def pick_voice(self, lang_path):
-        """Папка с озвучкой для мовы (001.mp3, 002.mp3… по главам)."""
+        """Папка с озвучкой для языка (001.mp3, 002.mp3… по главам)."""
         d = self._dialog(webview.FileDialog.FOLDER)
         if d:
             self.s["voices"][lang_path] = d[0]

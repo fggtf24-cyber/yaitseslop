@@ -183,7 +183,7 @@ button { font:inherit; color:inherit; }
 .hot { color:var(--blue); cursor:ew-resize; font-variant-numeric:tabular-nums; border-bottom:1px dashed currentColor; padding:0 1px; white-space:nowrap; user-select:none; }
 .hot input { width:60px; font:inherit; color:var(--text); background:var(--bg-input); border:0; border-radius:3px; padding:0 4px;
   box-shadow:inset 0 0 0 1px var(--blue); outline:none; }
-/* вкладки мов — как в браузере: прилеплены к верху таймлайна, активная сливается с линейкой */
+/* вкладки языков — как в браузере: прилеплены к верху таймлайна, активная сливается с линейкой */
 .tabs-row { display:grid; grid-template-columns:minmax(320px,560px) minmax(0,1fr); gap:20px; position:relative; z-index:2; margin-top:4px; }
 .tabs { grid-column:2; display:flex; align-items:flex-end; gap:2px; min-width:0; overflow:hidden; }
 .tabs button { border:1px solid var(--border); border-bottom:0; background:var(--bg-side); color:var(--text-2); padding:6px 18px 7px;
@@ -268,7 +268,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <!-- Стоки (бывший sorter.py) -->
   <section class="view page" id="view-stocks" hidden>
     <h1 class="page-title">Стоки</h1>
-    <p class="page-sub">По нотбуку раскладывает <b>мова / глава / 1.mp4, 2.jpg…</b>: «Пошуковий запит» — сток с Pexels (у каждой мовы свой вариант),
+    <p class="page-sub">По нотбуку раскладывает <b>язык / глава / 1.mp4, 2.jpg…</b>: «Пошуковий запит» — сток с Pexels (у каждого языка свой вариант),
       «Файл» — копия из материалов. Уже скачанное при повторном запуске пропускается.</p>
     <h2 class="section-title">Откуда и куда</h2>
     <div class="set-row"><div class="set-text"><div class="set-label">Нотбук</div><div class="set-desc" id="stStory"></div></div>
@@ -280,7 +280,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <h2 class="section-title">Параметры</h2>
     <div class="set-row"><div class="set-text"><div class="set-label">Ключ Pexels</div><div class="set-desc">pexels.com/api — хранится только в settings.json на этом компе</div></div>
       <label class="num"><input type="password" data-st="pexels_key" style="width:260px;text-align:left" autocomplete="off" spellcheck="false"></label></div>
-    <div class="set-row"><div class="set-text"><div class="set-label">Количество мов</div><div class="set-desc">Сколько вариантов ролика — у каждой свои стоки</div></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Количество языков</div><div class="set-desc">Сколько вариантов ролика — у каждого свои стоки</div></div>
       <label class="num"><input type="number" min="1" step="1" data-st="stock_langs"><span style="width:24px"></span></label></div>
     <div class="set-row"><div class="set-text"><div class="set-label">Минимальная длина стока</div><div class="set-desc">Короче берутся, только если длинных не хватило</div></div>
       <label class="num"><input type="number" min="0" step="1" data-st="stock_min"><span style="width:24px">с</span></label></div>
@@ -303,14 +303,14 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 
     <div class="drop-empty" id="rootEmpty" data-act="pick_root">
       <div class="drop-art">📁</div>
-      <div class="drop-title">Выбери папку с мовами</div>
-      <div class="drop-hint">«Готові папки» из sorter.py: <b>мова / глава / 1.mp4, 2.jpg…</b><br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой 📁 в строке мовы.</div>
+      <div class="drop-title">Выбери папку с языками</div>
+      <div class="drop-hint">«Готовые папки» из sorter.py: <b>язык / глава / 1.mp4, 2.jpg…</b><br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой 📁 в строке языка.</div>
       <button class="btn btn-secondary">Выбрать папку</button>
     </div>
     <div id="rootBox" hidden>
       <div class="path"><span>📁</span><span class="p" id="rootPath"></span><button class="btn btn-ghost" data-act="pick_root">Сменить</button></div>
       <div class="db" style="--cols:minmax(0,1fr) 80px 80px 80px 260px">
-        <div class="db-head"><div><span class="col-ico">Aa</span>Мова</div><div><span class="col-ico">#</span>Глав</div>
+        <div class="db-head"><div><span class="col-ico">Aa</span>Язык</div><div><span class="col-ico">#</span>Глав</div>
           <div><span class="col-ico">#</span>Стоков</div><div><span class="col-ico">#</span>Фото</div><div><span class="col-ico">◉</span>Озвучка</div></div>
         <div id="langRows"></div>
       </div>
@@ -345,7 +345,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
         <h1 class="page-title">Таймлайн</h1>
         <div class="sp"></div>
         <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z">↶ Отменить</button>
-        <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этой мовы">🎲 Переходы</button>
+        <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этого языка">🎲 Переходы</button>
         <button class="btn btn-ghost" id="zoomOut" title="Зум −">−</button><button class="btn btn-ghost" id="zoomIn" title="Зум +">＋</button>
         <button class="btn btn-ghost" id="fitBtn" title="Вписать весь ролик">⤢ Вписать</button>
         <button class="btn btn-primary" id="exportBtn">Экспорт в Premiere</button>
@@ -443,7 +443,7 @@ const SETTINGS = [
   ['voice_db', 'Громкость озвучки', 'Тяни число мышью или кликни и впиши, как в Premiere', 'dB'],
   ['music_db', 'Громкость музыки', '', 'dB'],
   ['sfx_db', 'Громкость звуков переходов', '', 'dB'],
-  ['music_per_lang', 'Своя очередь для каждой мовы', 'Мова 2 начинает со второго трека, мова 3 — с третьего… чтобы ролики не совпадали'],
+  ['music_per_lang', 'Своя очередь для каждого языка', 'Язык 2 начинает со второго трека, язык 3 — с третьего… чтобы ролики не совпадали'],
 ];
 // горячие клавиши: по умолчанию как в Premiere Pro (Windows); свои — в настройках, хранятся в settings.keys
 const ACTIONS = [
@@ -494,8 +494,8 @@ function render(st) {
       ${l.voice ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${esc(l.voice)}</span>` : '<span class="tag red">нет</span>'}
       <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">📁 ${l.voice_dir ? esc(base(l.voice_dir)) : 'Озвучка'}</button>
       ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="Отвязать папку озвучки">✕</button>` : ''}</div></div>`).join('')
-    : `<div class="db-empty">${st.root_audio ? 'Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (мова / глава / 1.mp4…), а озвучку подключи кнопкой 📁 в строке мовы.'
-      : 'Тут нет папок «мова / глава / 1.mp4…»'}</div>`;
+    : `<div class="db-empty">${st.root_audio ? 'Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой 📁 в строке языка.'
+      : 'Тут нет папок «язык / глава / 1.mp4…»'}</div>`;
   $('#musicEmpty').hidden = !!st.music_dir; $('#musicBox').hidden = !st.music_dir;
   $('#musicPath').textContent = st.music_dir;
   $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
@@ -511,7 +511,7 @@ function render(st) {
   $('#buildBtn').textContent = MODEL ? 'Собрать заново' : 'Собрать таймлайн';
   $('#openTlBtn').hidden = !MODEL;
   $('#buildHint').textContent = !st.langs.length ? 'Сначала выбери папку' : [
-    `${st.langs.length} мов`, st.music.length ? `${st.music.length} треков` : 'без музыки',
+    num(st.langs.length, 'язык', 'языка', 'языков'), st.music.length ? num(st.music.length, 'трек', 'трека', 'треков') : 'без музыки',
     st.presets.length ? `${st.presets.length} переходов` : 'без переходов', noVoice ? `⚠ без озвучки: ${noVoice}` : ''].filter(Boolean).join(' · ');
   if (!$('#settings').children.length) renderSettings();
   renderStock();
@@ -520,10 +520,10 @@ function renderStock() {
   const k = S.stock, path = (p, hint) => p ? esc(p) : `<span style="color:var(--text-3)">${hint}</span>`;
   $('#stStory').innerHTML = path(k.stock_story, 'не выбран — .txt со строками «Глава…», «Пошуковий запит: …», «Файл: …»');
   $('#stMaterials').innerHTML = path(k.stock_materials, 'не выбрана — тогда строки «Файл» пропустятся');
-  $('#stOut').innerHTML = path(k.stock_out, 'не выбрана — сюда лягут папки мов 1, 2, 3…');
+  $('#stOut').innerHTML = path(k.stock_out, 'не выбрана — сюда лягут папки языков 1, 2, 3…');
   document.querySelectorAll('[data-st]').forEach(i => { if (document.activeElement !== i) i.value = k[i.dataset.st]; });
   const miss = [!k.stock_story && 'нотбук', !k.stock_out && 'папку для стоков', !k.pexels_key && 'ключ Pexels'].filter(Boolean);
-  $('#stockHint').textContent = miss.length ? 'Укажи ' + miss.join(', ') : `${k.stock_langs} мов → ${base(k.stock_out)}`;
+  $('#stockHint').textContent = miss.length ? 'Укажи ' + miss.join(', ') : `${num(k.stock_langs, 'язык', 'языка', 'языков')} → ${base(k.stock_out)}`;
   $('#bStock').textContent = k.stock_out ? '✓' : '';
 }
 function onStocks(r) {
@@ -658,7 +658,12 @@ function removeShot(sel) {
     b.shots.splice(sel.si, 1); SEL = null;
   });
 }
-function moveShot(sel, k) {  // k — позиция в общем списке кадров мовы (без самого кадра)
+function num(n, one, few, many) {  // 1 язык, 3 языка, 5 языков
+  const a = Math.abs(n) % 100, b = a % 10;
+  return `${n} ${a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many}`;
+}
+
+function moveShot(sel, k) {  // k — позиция в общем списке кадров языка (без самого кадра)
   change(() => {
     const blocks = lang().blocks, src = blocks[sel.bi];
     if (src.shots.length < 2 && blocks.length > 1) { toast('В главе должен остаться хотя бы один кадр'); return false; }
@@ -710,7 +715,7 @@ function keysHint() {
 }
 function drawTimeline() {
   if (!LAY || !MODEL) return;
-  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">Мова ${esc(l.name)}</button>`).join('');
+  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">Язык ${esc(l.name)}</button>`).join('');
   const sec = LAY.total / LAY.fps, x = f => f / LAY.fps * PPS, W = Math.ceil(x(LAY.total)) + 36;
   const bad = LAY.tracks.V1.filter(i => i.speed && (i.speed > 400 || i.speed < 25)).length;
   $('#tlStats').innerHTML = `${fmt(sec)} · ${LAY.tracks.V1.length} кадров · ${LAY.cuts.length} склеек · ` +
@@ -1162,7 +1167,7 @@ async function onModel(m) { busy(false); await setModel(m); render(S); go('timel
 function onDone(r) {
   busy(false);
   showResult(`<div class="callout"><span class="emoji">✅</span><div><b>Готово: ${r.paths.length} XML.</b>
-    В Premiere: File → Import → выбери XML, каждая мова откроется своей секвенцией.<br>
+    В Premiere: File → Import → выбери XML, каждый язык откроется своей секвенцией.<br>
     <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button>
     <button class="btn btn-ghost" style="margin-top:10px" data-diag="1" title="6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина">Premiere не открывает? Тестовые XML</button></div></div>`);
   document.querySelectorAll('[data-diag]').forEach(b => b.onclick = async () => {

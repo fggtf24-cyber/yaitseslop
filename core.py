@@ -1,4 +1,4 @@
-"""Сборка таймлайна из папок «мова/глава/1.mp4, 2.jpg…» и экспорт в Premiere (FCP7 XML / xmeml v4)."""
+"""Сборка таймлайна из папок «язык/глава/1.mp4, 2.jpg…» и экспорт в Premiere (FCP7 XML / xmeml v4)."""
 from __future__ import annotations
 
 import functools
@@ -30,7 +30,7 @@ DEFAULTS = {
     "voice_db": 0.0,       # громкость озвучки, dB (как Audio Levels в Premiere)
     "music_db": -14.0,     # музыка подложкой
     "sfx_db": 0.0,         # звуки переходов
-    "music_per_lang": True,  # своя очередь музыки для каждой мовы (сдвиг по кругу)
+    "music_per_lang": True,  # своя очередь музыки для каждого языка (сдвиг по кругу)
     "preview_q": 1,        # качество превью: 1 — исходники, 2/3/4 — прокси ½, ⅓, ¼ (как в After Effects)
     "keys": {},            # свои горячие клавиши {действие: ["Ctrl+Z", …]}; пусто — как в Premiere
 }
@@ -92,7 +92,7 @@ def scan_lang(path: str) -> dict:
 
 
 def apply_voice_dir(lang: dict, folder: str) -> None:
-    """Озвучка из отдельной папки: 001.mp3, 002.mp3… — по главам по порядку; без номерных — один файл на всю мову; result.* не берём."""
+    """Озвучка из отдельной папки: 001.mp3, 002.mp3… — по главам по порядку; без номерных — один файл на весь язык; result.* не берём."""
     files = sorted((e.path for e in os.scandir(folder) if e.is_file() and kind(e.path) == "audio" and not skip_voice(e.name)),
                    key=lambda p: nkey(os.path.basename(p)))
     numbered = [p for p in files if os.path.splitext(os.path.basename(p))[0].isdigit()]
@@ -107,8 +107,8 @@ def apply_voice_dir(lang: dict, folder: str) -> None:
 
 
 def scan(root: str, voices: dict | None = None) -> list[dict]:
-    """[{name, path, voice, chapters: [{name, voice, items: [path]}]}]; мова/глава — папки, кадры — файлы с номером.
-    voices: {папка мовы: папка с озвучкой}. Если root — сама папка мовы, она и будет единственной мовой."""
+    """[{name, path, voice, chapters: [{name, voice, items: [path]}]}]; язык/глава — папки, кадры — файлы с номером.
+    voices: {папка языка: папка с озвучкой}. Если root — сама папка языка, он и будет единственным языком."""
     langs = [scan_lang(d.path) for d in sorted(os.scandir(root), key=lambda d: nkey(d.name))
              if d.is_dir() and not d.name.startswith("_")]
     langs = [l for l in langs if l["chapters"]] or [l for l in [scan_lang(root)] if l["chapters"]]
@@ -303,15 +303,15 @@ class Lanes:
 
 
 # ------------------------------------------------------------------ модель монтажа
-# мова = {name, blocks: [{voice, shots: [{path, fx}]}]}; блок = кусок, который подгоняется под одну озвучку.
+# язык = {name, blocks: [{voice, shots: [{path, fx}]}]}; блок = кусок, который подгоняется под одну озвучку.
 # shot.fx — пресет перехода НА этот кадр ("" = без перехода). Музыка и длины не хранятся — считаются в layout().
 def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = None) -> dict:
     langs = scan(root, voices)
     if not langs:
-        raise RuntimeError("Не нашёл ни одной мовы: нужна структура <папка>/<мова>/<глава>/1.mp4, 2.jpg…")
+        raise RuntimeError("Не нашёл ни одного языка: нужна структура <папка>/<язык>/<глава>/1.mp4, 2.jpg…")
     model = {"root": root, "langs": []}
     for lang in langs:
-        log(f"▶ Мова {lang['name']}: читаю файлы")
+        log(f"▶ Язык {lang['name']}: читаю файлы")
         if lang["voice"]:
             blocks = [{"voice": lang["voice"], "shots": [p for ch in lang["chapters"] for p in ch["items"]]}]
         else:
@@ -332,7 +332,7 @@ def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = Non
 
 
 def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
-    """Раскладка мовы по дорожкам в кадрах: {fps, total, cuts, tracks: {V1, V2, A1, A2: […], V3, A3: [[…]]}}."""
+    """Раскладка языка по дорожкам в кадрах: {fps, total, cuts, tracks: {V1, V2, A1, A2: […], V3, A3: [[…]]}}."""
     s = {**DEFAULTS, **s}
     fps = max(1, int(s["fps"]))
     F = lambda t: int(round(t * fps))
@@ -360,7 +360,7 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
                 cuts.append({"t": a, "bi": bi, "si": si, "fx": sh["fx"]})
     total = F(pos)
 
-    # музыка подложкой по кругу, последний трек обрезается; у каждой мовы своя очередь (сдвиг)
+    # музыка подложкой по кругу, последний трек обрезается; у каждого языка своя очередь (сдвиг)
     if music and s["music_per_lang"]:
         music = music[li % len(music):] + music[:li % len(music)]
     a2, t, i = [], 0, 0
@@ -447,7 +447,7 @@ def export(model: dict, music: list[str], fx: dict, s: dict, log=print) -> list[
     os.makedirs(out_dir, exist_ok=True)
     done = []
     for li, lang in enumerate(model["langs"]):
-        log(f"▶ Мова {lang['name']}: фото и XML")
+        log(f"▶ Язык {lang['name']}: фото и XML")
         lay = layout(lang, li, music, fx, s)
         path = os.path.join(out_dir, f"{lang['name']}.xml")
         with open(path, "w", encoding="utf-8") as f:
