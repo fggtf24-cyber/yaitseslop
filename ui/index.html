@@ -36,7 +36,7 @@ button { font:inherit; color:inherit; }
 .app { display:grid; grid-template-columns:248px minmax(0,1fr); height:100vh; }
 .sidebar { background:var(--bg-side); display:flex; flex-direction:column; box-shadow:var(--border) -1px 0 0 0 inset; }
 .ws { display:flex; align-items:center; gap:12px; height:64px; margin:10px 10px 12px; padding:0 10px; }
-.wicon { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; font-size:24px; background:var(--bg); box-shadow:0 1px 2px rgba(15,15,15,.12); }
+.wicon { width:38px; height:38px; display:grid; place-items:center; }
 .wname { font-weight:700; font-size:17px; line-height:1.2; letter-spacing:-.01em; }
 .wstat { font-size:12.5px; color:var(--text-3); display:flex; align-items:center; gap:6px; margin-top:4px; }
 .sdot { width:6px; height:6px; border-radius:50%; background:#4dab9a; }
@@ -255,7 +255,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 <div class="app">
 <aside class="sidebar">
   <div class="ws">
-    <div class="wicon"><img src="logo.png" alt="" style="width:30px;height:30px"></div>
+    <div class="wicon"><img src="logo.png" alt="" style="width:38px;height:38px"></div>
     <div><div class="wname">Яйцеслоп</div><div class="wstat" id="wstat"><span class="sdot"></span><span id="wstatText">Готов</span></div></div>
   </div>
   <nav class="nav">
