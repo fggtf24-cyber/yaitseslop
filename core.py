@@ -24,8 +24,9 @@ DEFAULTS = {
     "fps": 25,
     "photo_pct": 85,       # длина фото в % от средней длины стока в главе (0 — держать photo_sec)
     "photo_sec": 5.0,      # длина фото, если в главе нет стоков (или photo_pct = 0)
-    "zoom": 8.0,           # медленный наезд на фото, % за клип
-    "photo_size": 88,      # фото поверх фона, % от кадра
+    "photo_start": 50,     # наезд на фото: размер на первом ключе, % от кадра (фото вписано в кадр целиком = 100)
+    "photo_end": 105,      # … и на последнем — чуть вылезает за кадр
+    "fade_sec": 2.0,       # затухание в самом конце: музыка, последний сток (прозрачность) или солид поверх фото; 0 — без
     "blur": 40,            # радиус блюра фона
     "darken": 45,          # затемнение фона, %
     "shadow": 60,          # непрозрачность тени, %
@@ -217,21 +218,23 @@ def render_photo(src: str, out_dir: str, s: dict) -> tuple[str, str]:
     os.makedirs(out_dir, exist_ok=True)
     base = os.path.join(out_dir, re.sub(r"[^\w.-]+", "_", os.path.relpath(src, os.path.dirname(os.path.dirname(os.path.dirname(src))))))
     bg_p, top_p = base + "_bg.jpg", base + "_top.png"
-    tag = (f"{os.path.getmtime(src)}|{s['photo_size']}|{s['blur']}|{s['darken']}|{s['shadow']}"
+    tag = (f"{os.path.getmtime(src)}|v2|{s['blur']}|{s['darken']}|{s['shadow']}"
            f"|{s['shadow_dist']}|{s['shadow_angle']}|{s['shadow_blur']}")
     if os.path.isfile(top_p) and os.path.isfile(base + ".tag") and open(base + ".tag").read() == tag:
         return bg_p, top_p
     img = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
     bg = ImageOps.fit(img, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(s["blur"]))
     ImageEnhance.Brightness(bg).enhance(1 - s["darken"] / 100).save(bg_p, quality=92)
-    k = s["photo_size"] / 100
-    ph = ImageOps.contain(img, (int(W * k), int(H * k)), Image.LANCZOS)
-    x, y = (W - ph.width) // 2, (H - ph.height) // 2
+    # фото вписано в кадр на 100 % (масштаб наезда — ключами в Premiere); холст с запасом, чтобы тень не обрезалась краем
+    ph = ImageOps.contain(img, (W, H), Image.LANCZOS)
+    pad = int(float(s["shadow_dist"]) + 3 * float(s["shadow_blur"]) + 4)
+    CW, CH = W + 2 * pad, H + 2 * pad
+    x, y = (CW - ph.width) // 2, (CH - ph.height) // 2
     a = math.radians(float(s["shadow_angle"]))
     dx, dy = round(float(s["shadow_dist"]) * math.cos(a)), round(float(s["shadow_dist"]) * math.sin(a))
-    shadow = Image.new("L", (W, H), 0)
+    shadow = Image.new("L", (CW, CH), 0)
     shadow.paste(int(255 * s["shadow"] / 100), (x + dx, y + dy, x + ph.width + dx, y + ph.height + dy))
-    top = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    top = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
     top.putalpha(shadow.filter(ImageFilter.GaussianBlur(max(0.0, float(s["shadow_blur"])))))
     top.paste(ph, (x, y))
     top.save(top_p)
@@ -458,6 +461,51 @@ def bake_sfx(src: str, db: float, render_dir: str) -> str:
     return out
 
 
+def track_names(lay: dict) -> dict:
+    """Имена дорожек — одни и те же в Яйцеслопе и в Premiere."""
+    T = lay["tracks"]
+    return {"V1": "VIDEO 1", "V2": "VIDEO 2", "V3": [f"FX {k + 1}" for k in range(len(T["V3"]))], "FADE": "FADE",
+            "A1": "VO 1", "A2": "MUSIC 1", "A3": [f"SFX {k + 1}" for k in range(len(T["A3"]))]}
+
+
+def tname(name: str) -> str:
+    return f' MZ.TrackName="{escape(name)}"' if name else ""
+
+
+def opacity(a: float, b: float, at: int, length: int) -> str:
+    """Opacity с двумя ключами: a на кадре at клипа → b на последнем кадре."""
+    at = max(0, min(at, length - 1))
+    return ("<filter><effect><name>Opacity</name><effectid>opacity</effectid><effectcategory>motion</effectcategory>"
+            f"<effecttype>motion</effecttype><mediatype>video</mediatype><parameter{PP}><parameterid>opacity</parameterid>"
+            f"<name>opacity</name><valuemin>0</valuemin><valuemax>100</valuemax>"
+            f"<keyframe><when>{at}</when><value>{a}</value></keyframe><keyframe><when>{max(at + 1, length - 1)}</when><value>{b}</value></keyframe>"
+            "</parameter></effect></filter>")
+
+
+def black_png(render_dir: str) -> str:
+    p = os.path.join(render_dir, "black_solid.png")
+    if not os.path.isfile(p):
+        os.makedirs(render_dir, exist_ok=True)
+        Image.new("RGB", (W, H), (0, 0, 0)).save(p)
+    return p
+
+
+def bake_fade(src: str, length: float, fade: float, render_dir: str) -> str:
+    """Последний кусок музыки: первые length секунд трека с затуханием в конце (вшито — Premiere ничего не досчитывает)."""
+    out_dir = os.path.join(render_dir, "music")
+    os.makedirs(out_dir, exist_ok=True)
+    stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(src))[0])
+    out = os.path.join(out_dir, f"{stem}_{hashlib.md5(os.path.abspath(src).encode()).hexdigest()[:6]}_{length:.2f}s_fade{fade:.2f}.wav")
+    if not (os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src)):
+        f = min(fade, length)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-t", f"{length:.3f}",
+                            "-af", f"afade=t=out:st={max(0.0, length - f):.3f}:d={f:.3f}", "-ar", "48000", "-c:a", "pcm_s16le", out],
+                           capture_output=True, creationflags=NOWIN)
+        if r.returncode:
+            raise RuntimeError(f"ffmpeg не сделал затухание музыки {src}: {r.stderr.decode('utf-8', 'replace').strip()}")
+    return out
+
+
 def to_xml(lay: dict, s: dict, render_dir: str) -> str:
     s = {**DEFAULTS, **s}
     x = Xml(lay["fps"], lay["total"])
@@ -474,14 +522,35 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
             still = {"width": W, "height": H}
             if it["kind"] == "photo":
                 return x.clip(photo(it["path"])[0], still, it["s"], it["e"], fx=motion(100.0), still=True)
-            return x.clip(photo(it["path"])[1], still, it["s"], it["e"], still=True,
-                          fx=motion((100.0, 100.0 + s["zoom"]), it["e"] - it["s"]))
+            top = photo(it["path"])[1]
+            with Image.open(top) as im:
+                still = {"width": im.width, "height": im.height}
+            return x.clip(top, still, it["s"], it["e"], still=True,
+                          fx=motion((float(s["photo_start"]), float(s["photo_end"])), it["e"] - it["s"]))
         info = probe(it["path"])
         sp = it.get("speed") or 100
         retimed = abs(sp - 100) > 0.05
+        fade = opacity(100, 0, it["e"] - it["s"] - FADE, it["e"] - it["s"]) if it is last_video else ""  # последний сток гаснет
         return x.clip(it["path"], info, it["s"], it["e"], src_frames=round((it["e"] - it["s"]) * sp / 100),
-                      fx=motion(cover(info)) + (speed(sp) if retimed else ""),
+                      fx=motion(cover(info)) + (speed(sp) if retimed else "") + fade,
                       blend="screen" if it["kind"] == "ovl" else "normal")
+
+    # затухание в конце: сток — прозрачностью, фото — чёрным солидом поверх, музыка — вшитым fade-out
+    FADE = max(0, int(round(float(s["fade_sec"]) * lay["fps"])))
+    end = next((i for i in reversed(T["V1"]) if i["e"] == lay["total"]), None) if FADE else None
+    last_video = end if end and end["kind"] == "video" else None
+    solid = []
+    if end and end["kind"] == "photo":
+        solid = [{"s": max(end["s"], lay["total"] - FADE), "e": lay["total"], "kind": "solid"}]
+
+    def vsolid(it):
+        n = it["e"] - it["s"]
+        return x.clip(black_png(render_dir), {"width": W, "height": H}, it["s"], it["e"], still=True, fx=opacity(0, 100, 0, n))
+
+    def music(i):
+        if FADE and i["e"] == lay["total"]:
+            return {**i, "path": bake_fade(i["path"], (i["e"] - i["s"]) / lay["fps"], FADE / lay["fps"], render_dir)}
+        return i
 
     def baked(i):
         """Звук перехода с громкостью, вшитой в отдельный wav: Premiere получает уже нужный уровень
@@ -491,10 +560,11 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
             return {**i, "db": 0}
         return {**i, "path": bake_sfx(i["path"], d, render_dir), "db": 0}
 
-    def vtrack(items):
-        return f"<track><enabled>TRUE</enabled><locked>FALSE</locked>{''.join(vclip(i) for i in items)}</track>" if items else ""
+    def vtrack(items, name=""):
+        clips = "".join(vsolid(i) if i["kind"] == "solid" else vclip(i) for i in items)
+        return f"<track{tname(name)}><enabled>TRUE</enabled><locked>FALSE</locked>{clips}</track>" if items else ""
 
-    def atrack(items, db):
+    def atrack(items, db, name=""):
         """Стерео-источник — две «разнесённые» дорожки L/R, как экспортирует сам Premiere; моно — одна."""
         if not items:
             return ""
@@ -506,13 +576,15 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
                     f' premiereTrackType="{"Stereo" if st else "Mono"}"')
             clips = "".join(x.clip(i["path"], probe(i["path"]), i["s"], i["e"], fx=fx(i),
                                    audio=(min(k + 1, probe(i["path"]).get("channels", 1)), st)) for i in items)
-            out += (f"<track{attr}>{f'<outputchannelindex>{k + 1}</outputchannelindex>' if st else ''}"
+            out += (f"<track{attr}{tname(name)}>{f'<outputchannelindex>{k + 1}</outputchannelindex>' if st else ''}"
                     f"{clips}<enabled>TRUE</enabled><locked>FALSE</locked></track>")
         return out
 
-    videos = vtrack(T["V1"]) + vtrack(T["V2"]) + "".join(vtrack(tr) for tr in T["V3"])
-    audios = (atrack(T["A1"], s["voice_db"]) + atrack(T["A2"], s["music_db"])
-              + "".join(atrack([baked(i) for i in tr], 0) for tr in T["A3"]))
+    N = track_names(lay)
+    videos = (vtrack(T["V1"], N["V1"]) + vtrack(T["V2"], N["V2"]) + "".join(vtrack(tr, n) for tr, n in zip(T["V3"], N["V3"]))
+              + vtrack(solid, N["FADE"]))
+    audios = (atrack(T["A1"], s["voice_db"], N["A1"]) + atrack([music(i) for i in T["A2"]], s["music_db"], N["A2"])
+              + "".join(atrack([baked(i) for i in tr], 0, n) for tr, n in zip(T["A3"], N["A3"])))
     vfmt = (f"<format><samplecharacteristics><width>{W}</width><height>{H}</height>"
             f"<pixelaspectratio>square</pixelaspectratio>{x.rate}</samplecharacteristics></format>")
     afmt = "<format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>"

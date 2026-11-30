@@ -51,7 +51,7 @@ assert all(abs(v - 66.67) < 0.5 for v in sp) and len(sp) == 2, sp
 sc = [p for p in vt[0].iter("parameter") if p.findtext("parameterid") == "scale"]
 assert abs(float(sc[0].findtext("value")) - 50) < 0.01  # 4K → Full HD
 kf = vt[1].find("clipitem").findall(".//keyframe")
-assert [float(k.findtext("value")) for k in kf] == [100.0, 108.0]
+assert [float(k.findtext("value")) for k in kf] == [50.0, 105.0]  # наезд: 50 % кадра → 105 %
 # аудио как экспортирует Premiere: стерео-озвучка — две дорожки L/R, моно-музыка и моно-звук перехода — по одной
 at = seq.find("media/audio").findall("track")
 assert len(vt) == 2 and [t.get("premiereTrackType") for t in at] == ["Stereo", "Stereo", "Mono", "Mono"], [t.attrib for t in at]
@@ -145,4 +145,22 @@ bgp, topp = core.render_photo(os.path.join(tmp, "src", "1", "0", "2.jpg"), os.pa
 al = Image.open(topp).getchannel("A")
 bb = Image.open(topp).getbbox()
 assert al.getpixel((bb[0] + 5, 540)) > 0 and al.getpixel((bb[2] - 5, 540)) == 255  # слева тень, справа само фото
+# затухание в конце + имена дорожек: последний сток гаснет прозрачностью, музыка — вшитый fade-out
+L2 = model["langs"][1]
+rd = os.path.join(tmp, "src", "_render")
+root_x = ET.fromstring(core.to_xml(core.layout(L2, 1, mus, fx, {}), {}, rd).split(chr(10), 2)[2])
+vts = root_x.findall("sequence/media/video/track")
+assert [t.get("MZ.TrackName") for t in vts][:2] == ["VIDEO 1", "VIDEO 2"]
+assert [t.get("MZ.TrackName") for t in root_x.findall("sequence/media/audio/track")][:3] == ["VO 1", "VO 1", "MUSIC 1"]
+lastv = vts[0].findall("clipitem")[-1]
+assert [p.findtext("parameterid") for p in lastv.iter("parameter")][-1] == "opacity"
+assert [float(k.findtext("value")) for k in lastv.iter("keyframe")][-2:] == [100.0, 0.0]
+mus_last = root_x.findall("sequence/media/audio/track")[2].findall("clipitem")[-1].find("file/pathurl")
+mus_last = mus_last.text if mus_last is not None else ""
+assert "fade2.00.wav" in mus_last, mus_last
+# фото последним — сверху чёрный солид 0 → 100 %
+L3 = {**L2, "blocks": [{**L2["blocks"][0], "shots": [L2["blocks"][0]["shots"][i] for i in (0, 2, 1)]}]}
+vts = ET.fromstring(core.to_xml(core.layout(L3, 1, mus, fx, {}), {}, rd).split(chr(10), 2)[2]).findall("sequence/media/video/track")
+assert vts[-1].get("MZ.TrackName") == "FADE" and [float(k.findtext("value")) for k in vts[-1].iter("keyframe")] == [0.0, 100.0]
+assert not [p for p in vts[0].iter("parameter") if p.findtext("parameterid") == "opacity"]  # сток в середине не гаснет
 print("OK", out)
