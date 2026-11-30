@@ -17,7 +17,7 @@ REPO = "fggtf24-cyber/yaitseslop"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 UA = {"User-Agent": "yaitseslop-updater", "Accept": "application/vnd.github+json"}
 FILES = {"app.py", "core.py", "stocks.py", "update.py", "version.txt", "requirements.txt", "README.md", "icon.ico",
-         "installer/install.ps1", "ui/index.html"}
+         "installer/install.ps1", "ui/index.html", "ui/logo.png"}
 NOWIN = 0x08000000
 
 
