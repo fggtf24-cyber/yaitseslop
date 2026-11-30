@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -28,6 +29,11 @@ DEFAULTS = {
     "blur": 40,            # радиус блюра фона
     "darken": 45,          # затемнение фона, %
     "shadow": 60,          # непрозрачность тени, %
+    "shadow_dist": 22,     # длина тени (сдвиг от фото), px в Full HD
+    "shadow_angle": 56,    # куда падает тень, градусы: 0 — вправо, 90 — вниз
+    "shadow_blur": 22,     # размытие тени, px
+    "fx_mode": "random",   # переходы на склейках: random — случайно без повторов подряд, order — по порядку из вкладки
+    "fx_order": [],        # порядок пресетов для режима order (перетаскивается во вкладке «Переходы»)
     "voice_db": 0.0,       # громкость озвучки, dB (как Audio Levels в Premiere)
     "music_db": -14.0,     # музыка подложкой
     "sfx_db": 0.0,         # звуки переходов
@@ -211,7 +217,8 @@ def render_photo(src: str, out_dir: str, s: dict) -> tuple[str, str]:
     os.makedirs(out_dir, exist_ok=True)
     base = os.path.join(out_dir, re.sub(r"[^\w.-]+", "_", os.path.relpath(src, os.path.dirname(os.path.dirname(os.path.dirname(src))))))
     bg_p, top_p = base + "_bg.jpg", base + "_top.png"
-    tag = f"{os.path.getmtime(src)}|{s['photo_size']}|{s['blur']}|{s['darken']}|{s['shadow']}"
+    tag = (f"{os.path.getmtime(src)}|{s['photo_size']}|{s['blur']}|{s['darken']}|{s['shadow']}"
+           f"|{s['shadow_dist']}|{s['shadow_angle']}|{s['shadow_blur']}")
     if os.path.isfile(top_p) and os.path.isfile(base + ".tag") and open(base + ".tag").read() == tag:
         return bg_p, top_p
     img = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
@@ -220,10 +227,12 @@ def render_photo(src: str, out_dir: str, s: dict) -> tuple[str, str]:
     k = s["photo_size"] / 100
     ph = ImageOps.contain(img, (int(W * k), int(H * k)), Image.LANCZOS)
     x, y = (W - ph.width) // 2, (H - ph.height) // 2
+    a = math.radians(float(s["shadow_angle"]))
+    dx, dy = round(float(s["shadow_dist"]) * math.cos(a)), round(float(s["shadow_dist"]) * math.sin(a))
     shadow = Image.new("L", (W, H), 0)
-    shadow.paste(int(255 * s["shadow"] / 100), (x + 12, y + 18, x + ph.width + 12, y + ph.height + 18))
+    shadow.paste(int(255 * s["shadow"] / 100), (x + dx, y + dy, x + ph.width + dx, y + ph.height + dy))
     top = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    top.putalpha(shadow.filter(ImageFilter.GaussianBlur(22)))
+    top.putalpha(shadow.filter(ImageFilter.GaussianBlur(max(0.0, float(s["shadow_blur"])))))
     top.paste(ph, (x, y))
     top.save(top_p)
     open(base + ".tag", "w").write(tag)
@@ -336,7 +345,20 @@ class Lanes:
 # ------------------------------------------------------------------ модель монтажа
 # язык = {name, blocks: [{voice, shots: [{path, fx}]}]}; блок = кусок, который подгоняется под одну озвучку.
 # shot.fx — пресет перехода НА этот кадр ("" = без перехода). Музыка и длины не хранятся — считаются в layout().
-def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = None) -> dict:
+def assign_fx(n: int, names: list[str], mode: str = "random") -> list[str]:
+    """Переходы на n кадров подряд: order — по кругу в заданном порядке, random — случайно, но один и тот же не два раза подряд."""
+    if not names:
+        return [""] * n
+    if mode == "order":
+        return [names[i % len(names)] for i in range(n)]
+    out = []
+    for _ in range(n):
+        pool = [x for x in names if not out or x != out[-1]] or names
+        out.append(random.choice(pool))
+    return out
+
+
+def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = None, fx_mode: str = "random") -> dict:
     langs = scan(root, voices)
     if not langs:
         raise RuntimeError("Не нашёл ни одного языка: нужна структура <папка>/<язык>/<глава>/1.mp4, 2.jpg…")
@@ -353,7 +375,10 @@ def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = Non
                     probe(p)
             for p in b["shots"]:
                 thumb(p, root)
-            b["shots"] = [{"path": p, "fx": random.choice(fx_names) if fx_names else ""} for p in b["shots"]]
+        # переходы по всему языку сразу (склейки идут и через границы глав); у самого первого кадра склейки нет
+        seq = iter([""] + assign_fx(sum(len(b["shots"]) for b in blocks) - 1, fx_names, fx_mode))
+        for b in blocks:
+            b["shots"] = [{"path": p, "fx": next(seq)} for p in b["shots"]]
         if lang.get("voice_mismatch"):
             log(f"  [!] {lang['name']}: глав {len(lang['chapters'])}, а номерных файлов озвучки другое число — разложил по порядку")
         if not all(b["voice"] for b in blocks):
@@ -418,6 +443,21 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
             "tracks": {"V1": v1, "V2": v2, "V3": v3.tracks, "A1": a1, "A2": a2, "A3": a3.tracks}}
 
 
+def bake_sfx(src: str, db: float, render_dir: str) -> str:
+    """Копия звука с громкостью db (wav 48 кГц); при усилении — лимитер, чтобы не хрипело. Кешируется."""
+    out_dir = os.path.join(render_dir, "sfx")
+    os.makedirs(out_dir, exist_ok=True)
+    stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(src))[0])
+    out = os.path.join(out_dir, f"{stem}_{hashlib.md5(os.path.abspath(src).encode()).hexdigest()[:6]}_{db:+.1f}dB.wav")
+    if not (os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src)):
+        af = f"volume={db:.2f}dB" + (",alimiter=limit=0.98:level=false" if db > 0 else "")
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-af", af, "-ar", "48000", "-c:a", "pcm_s16le", out],
+                           capture_output=True, creationflags=NOWIN)
+        if r.returncode:
+            raise RuntimeError(f"ffmpeg не сделал звук перехода {src}: {r.stderr.decode('utf-8', 'replace').strip()}")
+    return out
+
+
 def to_xml(lay: dict, s: dict, render_dir: str) -> str:
     s = {**DEFAULTS, **s}
     x = Xml(lay["fps"], lay["total"])
@@ -443,6 +483,14 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
                       fx=motion(cover(info)) + (speed(sp) if retimed else ""),
                       blend="screen" if it["kind"] == "ovl" else "normal")
 
+    def baked(i):
+        """Звук перехода с громкостью, вшитой в отдельный wav: Premiere получает уже нужный уровень
+        (Audio Levels не даёт больше +12 dB, а у звука, взятого из видео-оверлея, ещё и не применялся)."""
+        d = float(s["sfx_db"]) + float(i.get("db") or 0)
+        if abs(d) < 0.01 and kind(i["path"]) == "audio":
+            return {**i, "db": 0}
+        return {**i, "path": bake_sfx(i["path"], d, render_dir), "db": 0}
+
     def vtrack(items):
         return f"<track><enabled>TRUE</enabled><locked>FALSE</locked>{''.join(vclip(i) for i in items)}</track>" if items else ""
 
@@ -464,7 +512,7 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
 
     videos = vtrack(T["V1"]) + vtrack(T["V2"]) + "".join(vtrack(tr) for tr in T["V3"])
     audios = (atrack(T["A1"], s["voice_db"]) + atrack(T["A2"], s["music_db"])
-              + "".join(atrack(tr, s["sfx_db"]) for tr in T["A3"]))
+              + "".join(atrack([baked(i) for i in tr], 0) for tr in T["A3"]))
     vfmt = (f"<format><samplecharacteristics><width>{W}</width><height>{H}</height>"
             f"<pixelaspectratio>square</pixelaspectratio>{x.rate}</samplecharacteristics></format>")
     afmt = "<format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>"

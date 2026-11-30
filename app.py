@@ -58,6 +58,7 @@ def media_server(allowed) -> int:
             self.send_header("Content-Type", MIME.get(os.path.splitext(p)[1].lower())
                              or mimetypes.guess_type(p)[0] or "application/octet-stream")
             self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Access-Control-Allow-Origin", "*")  # для WebAudio-усиления звуков переходов в плеере (доступ всё равно по токену)
             self.send_header("Content-Length", str(b - a + 1))
             if m:
                 self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
@@ -158,7 +159,7 @@ class Api:
                 "presets": [{"name": p["name"], "overlay": bool(p["overlay"]),
                              "sound": "из видео" if p["sound"] and p["sound"] == p["overlay"] else os.path.basename(p["sound"] or "—"),
                              "media": p["overlay"] or p["sound"], "snd": p["sound"], "video": bool(p["overlay"]), "dur": p["dur"], "cut": p["cut"], "db": p["db"]}
-                            for p in core.presets(PRESETS)],
+                            for p in sorted(core.presets(PRESETS), key=lambda p: self._fx_names().index(p["name"]))],
                 "model": self._model(), "media": self.media, "stock": {k: self.s[k] for k in STOCK},
                 "version": update.version(), "updatable": update.installed()}
 
@@ -216,6 +217,11 @@ class Api:
 
     def _fx(self):
         return {p["name"]: p for p in core.presets(PRESETS)}
+
+    def _fx_names(self):
+        """Пресеты в порядке из вкладки «Переходы» (новые — в конец)."""
+        names, order = list(self._fx()), list(self.s.get("fx_order") or [])
+        return [n for n in order if n in names] + [n for n in names if n not in order]
 
     def edit(self, model, li):
         """Сохранить правку и вернуть раскладку языка li для таймлайна."""
@@ -328,7 +334,7 @@ class Api:
 
     def set_fx_db(self, name, db):
         """Своя громкость пресета (dB) — добавляется к общей громкости переходов."""
-        core.set_preset(PRESETS, name, "db", max(-60.0, min(12.0, float(db))))
+        core.set_preset(PRESETS, name, "db", max(-60.0, min(30.0, float(db))))
 
     def delete_preset(self, name):
         d = os.path.join(PRESETS, name)
@@ -378,7 +384,7 @@ class Api:
 
     def analyze(self):
         def job(log):
-            m = core.analyze(self.s["root"], list(self._fx()), log, self.s["voices"])
+            m = core.analyze(self.s["root"], self._fx_names(), log, self.s["voices"], self.s["fx_mode"])
             self.edit(m, 0)
             return m
         self._bg(job, "onModel")

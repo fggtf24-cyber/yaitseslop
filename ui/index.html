@@ -110,6 +110,9 @@ button { font:inherit; color:inherit; }
 .path > .pi { display:grid; color:var(--text-2); }
 .icon-btn .ic { width:14px; height:14px; }
 .cn .ic { width:12px; height:12px; vertical-align:-2px; }
+.fxr .grip { color:var(--text-3); cursor:grab; display:grid; place-items:center; }
+.fxr.drag { opacity:.4; }
+.fxr.over-top { box-shadow:inset 0 2px 0 var(--blue); } .fxr.over-bot { box-shadow:inset 0 -2px 0 var(--blue); }
 .icon-btn:hover { background:var(--bg-hover); color:var(--text); }
 
 .tag { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:3px; font-size:13px; white-space:nowrap; }
@@ -354,7 +357,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
         <h1 class="page-title">Таймлайн</h1>
         <div class="sp"></div>
         <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z"><i data-ic="undo"></i> Отменить</button>
-        <button class="btn btn-ghost" id="rollBtn" title="Новый случайный переход на каждой склейке этого языка"><i data-ic="dice"></i> Переходы</button>
+        <button class="btn btn-ghost" id="rollBtn" title="Заново расставить переходы на всех склейках этого языка (случайно или по порядку — см. «Переходы»)"><i data-ic="dice"></i> Переходы</button>
         <button class="btn btn-ghost" id="zoomOut" title="Зум −"><i data-ic="minus"></i></button><button class="btn btn-ghost" id="zoomIn" title="Зум +"><i data-ic="plus"></i></button>
         <button class="btn btn-ghost" id="fitBtn" title="Вписать весь ролик"><i data-ic="fit"></i> Вписать</button>
         <button class="btn btn-primary" id="exportBtn">Экспорт в Premiere</button>
@@ -412,12 +415,13 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <!-- Переходы -->
   <section class="view page" id="view-fx" hidden>
     <h1 class="page-title">Переходы</h1>
-    <p class="page-sub">Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится случайный пресет так, чтобы его <b>кадр склейки</b> пришёлся ровно на смену стока.</p>
+    <p class="page-sub">Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится пресет — случайно (один и тот же не два раза подряд) или по порядку списка ниже, — так, чтобы его <b>кадр склейки</b> пришёлся ровно на смену стока.</p>
     <div class="callout"><span class="emoji"><i data-ic="bulb"></i></span><span>«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе.
 Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом <b>Screen</b>: чёрное становится прозрачным.</span></div>
-    <h2 class="section-title">Пресеты<button class="btn btn-primary" data-act="import_preset">＋ Импорт</button></h2>
-    <div class="db" style="--cols:minmax(0,1fr) minmax(0,1fr) 90px 170px 110px 40px">
-      <div class="db-head"><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico"><i data-ic="music"></i></span>Звук</div><div><span class="col-ico"><i data-ic="image"></i></span>Оверлей</div><div><span class="col-ico"><i data-ic="scissors"></i></span>Склейка</div><div><span class="col-ico"><i data-ic="volume"></i></span>Громкость</div><div></div></div>
+    <h2 class="section-title">Пресеты<span class="seg" id="fxMode" style="margin-left:auto;margin-right:10px" title="Как раскладывать переходы по склейкам"><button data-mode="random">Случайно</button><button data-mode="order">По порядку</button></span><button class="btn btn-primary" data-act="import_preset" style="margin-left:0">＋ Импорт</button></h2>
+    <p class="page-sub" id="fxModeHint" style="font-size:13px;margin:-4px 0 10px"></p>
+    <div class="db" style="--cols:28px minmax(0,1fr) minmax(0,1fr) 90px 170px 110px 40px">
+      <div class="db-head"><div></div><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico"><i data-ic="music"></i></span>Звук</div><div><span class="col-ico"><i data-ic="image"></i></span>Оверлей</div><div><span class="col-ico"><i data-ic="scissors"></i></span>Склейка</div><div><span class="col-ico"><i data-ic="volume"></i></span>Громкость</div><div></div></div>
       <div id="fxRows"></div>
     </div>
     <div id="cutEd" hidden></div>
@@ -467,6 +471,7 @@ const IC = {  // тонкие иконки в духе Lucide: красятся 
   rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/>',
   arrowL: '<path d="M19 12H5M12 19l-7-7 7-7"/>', arrowR: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   chevL: '<path d="m15 18-6-6 6-6"/>', chevR: '<path d="m9 18 6-6-6-6"/>',
+  grip: '<circle class="f" cx="9" cy="6" r="1.5"/><circle class="f" cx="15" cy="6" r="1.5"/><circle class="f" cx="9" cy="12" r="1.5"/><circle class="f" cx="15" cy="12" r="1.5"/><circle class="f" cx="9" cy="18" r="1.5"/><circle class="f" cx="15" cy="18" r="1.5"/>',
   volume: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -482,6 +487,9 @@ const SETTINGS = [
   ['photo_size', 'Размер фото', 'Сколько кадра занимает фото поверх фона', '%', 1],
   ['zoom', 'Наезд', 'Насколько фото увеличивается за время клипа', '%', .5],
   ['shadow', 'Тень', 'Непрозрачность тени под фото', '%', 5],
+  ['shadow_dist', 'Длина тени', 'Насколько тень сдвинута от фото', 'px', 1],
+  ['shadow_angle', 'Угол тени', 'Куда падает: 0° — вправо, 90° — вниз, 180° — влево, 270° — вверх', '°', 5],
+  ['shadow_blur', 'Размытие тени', '0 — резкая', 'px', 1],
   ['blur', 'Блюр фона', 'Радиус размытия дубля под фото', 'px', 5],
   ['darken', 'Затемнение фона', '', '%', 5],
   ['Музыка'],
@@ -545,13 +553,13 @@ function render(st) {
   $('#musicPath').textContent = st.music_dir;
   $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
     || '<div class="db-empty">В папке нет аудио</div>';
-  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row"><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
+  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row fxr" draggable="true" data-fxname="${esc(p.name)}"><div class="grip" title="Тащи, чтобы поменять порядок">${ic('grip')}</div><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
     <div>${p.overlay ? '<span class="tag purple">есть</span>' : '<span class="tag gray">нет</span>'}</div>
     <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">${ic('scissors')} кадр ${Math.round(p.cut * S.settings.fps)} из ${Math.max(1, Math.round(p.dur * S.settings.fps))}</button></div>
     <div><span class="hot" data-fxdb="${esc(p.name)}" title="Своя громкость перехода — прибавляется к общей. Тяни мышью или кликни и впиши"></span></div>
     <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">${ic('x')}</button></div></div>`).join('')
     || '<div class="db-empty">Пока пусто — склейки будут без звуков</div>';
-  drawHots();
+  drawHots(); drawFxMode();
   $('#bLangs').textContent = st.langs.length || ''; $('#bMusic').textContent = st.music.length || ''; $('#bFx').textContent = st.presets.length || '';
   const noVoice = st.langs.filter(l => !l.voice).length;
   $('#buildBtn').disabled = !st.langs.length;
@@ -696,7 +704,7 @@ function extendEdit() {
 function fxAtCut() {
   if (!S.presets.length) return toast('Сначала импортируй пресеты на вкладке «Переходы»');
   const c = LAY.cuts[nearCut()]; if (!c) return;
-  change(() => { lang().blocks[c.bi].shots[c.si].fx = randomFx(); SEL = { bi: c.bi, si: c.si, cut: true }; });
+  change(() => { lang().blocks[c.bi].shots[c.si].fx = randomFx({ bi: c.bi, si: c.si }); SEL = { bi: c.bi, si: c.si, cut: true }; });
 }
 function removeShot(sel) {
   change(() => {
@@ -724,7 +732,25 @@ function moveShot(sel, k) {  // k — позиция в общем списке 
 }
 const flatIndex = sel => lang().blocks.slice(0, sel.bi).reduce((a, b) => a + b.shots.length, 0) + sel.si;
 const total = () => lang().blocks.reduce((a, b) => a + b.shots.length, 0);
-function randomFx() { const n = S.presets.map(p => p.name); return n.length ? n[Math.floor(Math.random() * n.length)] : ''; }
+const fxNames = () => S.presets.map(p => p.name);  // уже в порядке из вкладки «Переходы»
+function assignFx(n) {  // как core.assign_fx: по порядку по кругу или случайно без двух одинаковых подряд
+  const names = fxNames(), out = [];
+  for (let i = 0; i < n; i++) {
+    if (!names.length) { out.push(''); continue; }
+    if (S.settings.fx_mode === 'order') { out.push(names[i % names.length]); continue; }
+    const pool = names.filter(x => x !== out[i - 1]);
+    out.push((pool.length ? pool : names)[Math.floor(Math.random() * (pool.length || names.length))]);
+  }
+  return out;
+}
+function randomFx(sel) {  // один переход на склейку — не такой, как у соседних склеек
+  const names = fxNames(); if (!names.length) return '';
+  const flat = lang().blocks.flatMap(b => b.shots), i = sel ? flatIndex(sel) : -1;
+  const near = [flat[i - 1], flat[i + 1]].filter(Boolean).map(s => s.fx), cur = i >= 0 && flat[i].fx;
+  const pool = names.filter(x => !near.includes(x) && x !== cur);
+  const from = pool.length ? pool : names.filter(x => x !== cur).length ? names.filter(x => x !== cur) : names;
+  return from[Math.floor(Math.random() * from.length)];
+}
 
 // ---------------------------------------------------------------- отрисовка
 const fitPPS = () => (($('#tlScroll').clientWidth || 900) - 48) / Math.max(1, LAY.total / LAY.fps);
@@ -830,7 +856,7 @@ function drawInspector() {
       <button class="btn btn-secondary" id="delShot" title="Del">Удалить</button>`;
   }
   const fs = $('#fxSel'); if (fs) fs.onchange = () => change(() => { shot(SEL).fx = fs.value; });
-  const r = $('#fxRnd'); if (r) r.onclick = () => change(() => { shot(SEL).fx = randomFx(); });
+  const r = $('#fxRnd'); if (r) r.onclick = () => change(() => { shot(SEL).fx = randomFx(SEL); });
   const d = $('#delShot'); if (d) d.onclick = () => removeShot(SEL);
   const l = $('#mvL'); if (l) l.onclick = () => nudge(-1);
   const rr = $('#mvR'); if (rr) rr.onclick = () => nudge(1);
@@ -953,7 +979,7 @@ const hotGet = h => +(h.dataset.fxdb != null ? fxPreset(h.dataset.fxdb).db : S.s
 function hotSet(h, v, save) {
   if (h.dataset.fxdb == null) return setDb(h.dataset.db, v, save);
   const p = fxPreset(h.dataset.fxdb);
-  p.db = Math.max(-60, Math.min(12, Math.round(v * 10) / 10));
+  p.db = Math.max(-60, Math.min(30, Math.round(v * 10) / 10));  // вшивается в звук при экспорте — +12 Premiere не ограничивает
   drawHots();
   if (save) api.set_fx_db(p.name, p.db);
 }
@@ -994,6 +1020,46 @@ function editHot(h) {
   i.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); };
   i.onblur = () => done(true);
 }
+
+// ---------------------------------------------------------------- порядок переходов: режим и перетаскивание
+function drawFxMode() {
+  const m = S.settings.fx_mode === 'order' ? 'order' : 'random';
+  document.querySelectorAll('#fxMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  $('#fxModeHint').textContent = m === 'order'
+    ? 'По порядку: 1-я склейка — первый пресет, 2-я — второй… и по кругу. Тащи строки за ⠿, чтобы поменять порядок.'
+    : 'Случайно, но один и тот же переход два раза подряд не встанет. Порядок строк важен только для режима «По порядку».';
+}
+$('#fxMode').onclick = e => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  S.settings.fx_mode = b.dataset.mode; api.set('fx_mode', b.dataset.mode); drawFxMode();
+  toast('Применится при сборке; на готовом таймлайне — кнопка «Переходы»');
+};
+let FXDRAG = null;
+$('#fxRows').addEventListener('dragstart', e => {
+  const r = e.target.closest('.fxr'); if (!r) return;
+  FXDRAG = r.dataset.fxname; r.classList.add('drag'); e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', FXDRAG);
+});
+$('#fxRows').addEventListener('dragover', e => {
+  const r = e.target.closest('.fxr'); if (!r || !FXDRAG) return;
+  e.preventDefault();
+  const bot = e.clientY > r.getBoundingClientRect().top + r.offsetHeight / 2;
+  document.querySelectorAll('.fxr').forEach(x => x.classList.remove('over-top', 'over-bot'));
+  r.classList.add(bot ? 'over-bot' : 'over-top');
+});
+$('#fxRows').addEventListener('drop', e => {
+  const r = e.target.closest('.fxr'); if (!r || !FXDRAG) return;
+  e.preventDefault();
+  const names = fxNames().filter(n => n !== FXDRAG);
+  const bot = r.classList.contains('over-bot');
+  names.splice(names.indexOf(r.dataset.fxname) + (bot ? 1 : 0), 0, FXDRAG);
+  S.presets.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+  S.settings.fx_order = names; api.set('fx_order', names);
+  render(S);
+});
+$('#fxRows').addEventListener('dragend', () => {
+  FXDRAG = null; document.querySelectorAll('.fxr').forEach(x => x.classList.remove('drag', 'over-top', 'over-bot'));
+});
 
 // ---------------------------------------------------------------- кадр склейки пресета
 let CE = null;  // {p, fps, n, f, el, snd}
@@ -1071,7 +1137,8 @@ $('#qSeg').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { api
 $('#keysReset').onclick = () => { REBIND = null; saveKeys(null); toast('Клавиши как в Premiere'); };
 $('#rollBtn').onclick = () => {
   if (!S.presets.length) return toast('Сначала импортируй пресеты на вкладке «Переходы»');
-  change(() => lang().blocks.forEach(b => b.shots.forEach(s => { s.fx = randomFx(); })));
+  change(() => { const all = lang().blocks.flatMap(b => b.shots), seq = ['', ...assignFx(all.length - 1)]; all.forEach((s, i) => { s.fx = seq[i]; }); });
+  toast(S.settings.fx_mode === 'order' ? 'Переходы расставлены по порядку' : 'Переходы перемешаны — без повторов подряд');
 };
 window.addEventListener('resize', () => { if (LAY && !$('#view-timeline').hidden) drawTimeline(); });
 
@@ -1087,13 +1154,24 @@ function setSrc(el, p) {  // видео берут прокси, если он �
   if (el.dataset.u !== u) { el.dataset.p = p; el.dataset.u = u; el.src = u; }
 }
 const SFX = {};  // звуки переходов грузим заранее, иначе на склейке ждём загрузку — отсюда лаг
-function sfxPreload() { for (const lane of LAY.tracks.A3) for (const x of lane) if (!SFX[x.path]) { SFX[x.path] = new Audio(murl(x.path)); SFX[x.path].preload = 'auto'; } }
+function sfxEl(p) { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = murl(p); return a; }
+function sfxPreload() { for (const lane of LAY.tracks.A3) for (const x of lane) if (!SFX[x.path]) SFX[x.path] = sfxEl(x.path); }
+let ACTX = null;  // громче 0 dB <audio> не умеет — усиливаем через WebAudio, как в экспорте (там громкость вшивается в звук)
+function gainTo(a, g) {
+  if (g <= 1 && !a._g) { a.volume = g; return; }
+  try {
+    ACTX = ACTX || new AudioContext();
+    if (!a._g) { a._g = ACTX.createGain(); ACTX.createMediaElementSource(a).connect(a._g).connect(ACTX.destination); }
+    if (ACTX.state === 'suspended') ACTX.resume();
+    a.volume = 1; a._g.gain.value = g;
+  } catch (_) { a.volume = Math.min(1, g); }
+}
 const SFX_ON = new Set();  // звучащие сейчас — чтобы пауза и перемотка их глушили
 function sfxPlay(x, off = 0) {  // x — клип с дорожки A3: {path, fx}
   const p = x.path;
-  let a = SFX[p] || (SFX[p] = new Audio(murl(p)));
-  if (!a.paused) a = a.cloneNode();  // тот же звук ещё играет на прошлой склейке
-  a.volume = Math.min(1, gainOf(S.settings.sfx_db) * gainOf(fxPreset(x.fx).db));
+  let a = SFX[p] || (SFX[p] = sfxEl(p));
+  if (!a.paused) a = sfxEl(p);  // тот же звук ещё играет на прошлой склейке
+  gainTo(a, gainOf(S.settings.sfx_db) * gainOf(fxPreset(x.fx).db));
   a.playbackRate = PLAY ? PLAY.r : 1;
   a.currentTime = off; a.play().catch(() => {});
   SFX_ON.add(a); a.onended = () => SFX_ON.delete(a);
@@ -1146,7 +1224,8 @@ function frame(play) {
     const k = $('#stage').clientWidth / 1920;
     bg.style.filter = `blur(${st.blur * k}px) brightness(${1 - st.darken / 100})`;
     img.style.maxWidth = img.style.maxHeight = st.photo_size + '%';
-    img.style.filter = `drop-shadow(${12 * k}px ${18 * k}px ${22 * k}px rgba(0,0,0,${st.shadow / 100}))`;
+    const sa = st.shadow_angle * Math.PI / 180, sd = st.shadow_dist * k;  // как в render_photo: длина + угол + размытие
+    img.style.filter = `drop-shadow(${Math.cos(sa) * sd}px ${Math.sin(sa) * sd}px ${st.shadow_blur * k}px rgba(0,0,0,${st.shadow / 100}))`;
     wrap.style.transform = `scale(${1 + st.zoom / 100 * (t - v.s) / (v.e - v.s)})`;
   }
   const o = T.V3.map(l => at(l, t)).find(Boolean);

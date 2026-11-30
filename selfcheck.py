@@ -26,7 +26,11 @@ ff("-f", "lavfi", "-i", "sine=f=880:duration=1", os.path.join(pr, "whoosh.wav"))
 
 fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
 model = core.analyze(os.path.join(tmp, "src"), list(fx))
-assert all(sh["fx"] == "whoosh" for sh in model["langs"][0]["blocks"][0]["shots"])
+assert [sh["fx"] for sh in model["langs"][0]["blocks"][0]["shots"]] == ["", "whoosh", "whoosh"]  # у первого кадра склейки нет
+# переходы: случайно — без двух одинаковых подряд, по порядку — по кругу
+seq = core.assign_fx(300, ["a", "b", "c"])
+assert all(x != y for x, y in zip(seq, seq[1:])) and set(seq) == {"a", "b", "c"}
+assert core.assign_fx(5, ["a", "b"], "order") == ["a", "b", "a", "b", "a"] and core.assign_fx(3, ["a"]) == ["a"] * 3
 out = core.export(model, mus, fx, {"photo_pct": 0})  # старые проверки — фото держат 5 c
 assert len(out) == 3 and out[2].endswith("все языки.xml"), out
 # общий XML: обе секвенции в одном проекте, id у каждой свои
@@ -86,7 +90,13 @@ core.set_preset(os.path.join(tmp, "fx"), "burn", "db", -6)
 fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
 assert fx["burn"]["cut"] == 0.3 and fx["burn"]["db"] == -6
 x2 = core.to_xml(core.layout(lang, 0, mus, fx, {"sfx_db": -3}), {"sfx_db": -3}, os.path.join(tmp, "src", "_render"))
-assert "<value>%.5f</value>" % core.gain(-9) in x2, "громкость пресета не дошла до XML"
+# громкость перехода вшита в отдельный wav (Audio Levels в Premiere больше +12 не даёт), фильтра громкости на A3 нет
+a3 = ET.fromstring(x2.split(chr(10), 2)[2]).find("sequence/media/audio").findall("track")[-1]
+u = a3.find("clipitem/file/pathurl").text
+assert u.endswith("_-9.0dB.wav") and a3.find(".//filter") is None, u
+core.set_preset(os.path.join(tmp, "fx"), "burn", "db", 20)
+fx = {p["name"]: p for p in core.presets(os.path.join(tmp, "fx"))}
+assert "_+17.0dB.wav" in core.to_xml(core.layout(lang, 0, mus, fx, {"sfx_db": -3}), {"sfx_db": -3}, os.path.join(tmp, "src", "_render"))
 assert xml.count("<compositemode>screen</compositemode>") == 1
 # склейку сдвинули руками: кадр держит свою длину, остальные подгоняются под остаток озвучки
 # длина фото в % от среднего стока: 85 % → фото = 0.85·20/(2 + 0.85) ≈ 5.96 c, средний сток ≈ 7.02 c
@@ -130,4 +140,9 @@ L = core.scan(os.path.join(tmp, "src"), {os.path.join(tmp, "src", "1"): vd})
 assert [l["name"] for l in L] == ["ПОЛ", "2"], [l["name"] for l in L]
 L = core.scan(os.path.join(tmp, "src"), {os.path.join(tmp, "src", "1"): vd, os.path.join(tmp, "src", "2"): vd})
 assert [l["name"] for l in L] == ["ПОЛ (1)", "ПОЛ (2)"], [l["name"] for l in L]
+# тень: угол 180° — падает влево от фото, справа её нет
+bgp, topp = core.render_photo(os.path.join(tmp, "src", "1", "0", "2.jpg"), os.path.join(tmp, "r_sh"), {**core.DEFAULTS, "shadow_angle": 180, "shadow_dist": 40, "shadow_blur": 0})
+al = Image.open(topp).getchannel("A")
+bb = Image.open(topp).getbbox()
+assert al.getpixel((bb[0] + 5, 540)) > 0 and al.getpixel((bb[2] - 5, 540)) == 255  # слева тень, справа само фото
 print("OK", out)
