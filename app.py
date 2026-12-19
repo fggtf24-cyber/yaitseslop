@@ -13,6 +13,7 @@ import tempfile
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
 import webview
@@ -137,6 +138,7 @@ def taskbar_icon():
 class Api:
     def __init__(self):
         self.s = load()
+        self._voice_bindings = {}
         self._settings_lock = threading.Lock()
         self._edit_lock = threading.Lock()
         core.LANGUAGE = self.s["language"]
@@ -152,7 +154,8 @@ class Api:
         rp = os.path.normcase(os.path.realpath(p))
         return os.path.isfile(rp) and any(
             rp.startswith(os.path.normcase(os.path.realpath(d)) + os.sep)
-            for d in (self.s["root"], self.s["music_dir"], PRESETS, *self.s["voices"].values()) if d)
+            for d in (self.s["root"], self.s["music_dir"], PRESETS, *self.s["voices"].values(),
+                      *self.s.get("voice_slots", [])) if d)
 
     def _save(self):
         # WebView вызывает методы из разных потоков, в том числе при быстром переключении темы и языка.
@@ -166,7 +169,16 @@ class Api:
     def state(self):
         langs = []
         if self.s["root"] and os.path.isdir(self.s["root"]):
-            for l in core.scan(self.s["root"], self.s["voices"]):
+            rows = core.scan(self.s["root"], self.s.get("voice_slots", self.s["voices"]))
+            if "voice_slots" not in self.s and rows:
+                # Один раз переносим старые настройки открытого проекта в порядке строк.
+                self.s["voice_slots"] = [self.s["voices"].get(l["path"], "") for l in rows]
+                if any(self.s["voice_slots"]):
+                    self._save()
+            if rows and len(self.s["voice_slots"]) < len(rows):
+                self.s["voice_slots"].extend([""] * (len(rows) - len(self.s["voice_slots"])))
+            self._voice_bindings = {l["path"]: l["voice_dir"] for l in rows}
+            for l in rows:
                 items = [p for ch in l["chapters"] for p in ch["items"]]
                 voices = sum(1 for ch in l["chapters"] if ch["voice"])
                 langs.append({"name": l["name"], "path": l["path"], "chapters": len(l["chapters"]),
@@ -178,6 +190,7 @@ class Api:
         root_audio = bool(self.s["root"]) and os.path.isdir(self.s["root"]) and any(
             e.is_file() and core.kind(e.path) == "audio" for e in os.scandir(self.s["root"]))
         return {"settings": {k: self.s[k] for k in core.DEFAULTS}, "root": self.s["root"], "langs": langs, "root_audio": root_audio,
+                "voice_slots": self.s.get("voice_slots", []),
                 "music_dir": self.s["music_dir"], "music": [os.path.basename(p) for p in music],
                 "presets": [{"name": p["name"], "overlay": bool(p["overlay"]),
                              "embedded": bool(p["sound"] and p["sound"] == p["overlay"]),
@@ -196,6 +209,17 @@ class Api:
     def exclude_remove(self, key):
         self._excluded.remove(key)
         return self._excluded.rows()
+
+    def exclude_rename(self, key, text):
+        return self._excluded.rename(key, text)
+
+    def exclude_lookup(self, key):
+        try:
+            return self._excluded.lookup_title(key, self.s["pexels_key"].strip())
+        except HTTPError as exc:
+            if exc.code == 404:
+                return ""
+            raise
 
     def exclude_pick(self, folder):
         if folder:
@@ -365,23 +389,24 @@ class Api:
 
     def pick_root(self):
         d = self._dialog(webview.FileDialog.FOLDER)
-        if d:
-            self.s["root"] = d[0]
-            self._save()
-        return self.state()
+        return self.use_root(d[0]) if d else self.state()
 
-    def pick_voice(self, lang_path):
-        """Папка с озвучкой для языка (001.mp3, 002.mp3… по главам)."""
-        d = self._dialog(webview.FileDialog.FOLDER)
-        if d:
-            self.s["voices"][lang_path] = d[0]
-            self._save()
-        return self.state()
-
-    def clear_voice(self, lang_path):
-        self.s["voices"].pop(lang_path, None)
+    def _set_voice(self, slot, folder):
+        # Пропуски сохраняются, чтобы при отвязке польского испанский оставался вторым.
+        slots = self.s.setdefault("voice_slots", [])
+        if not isinstance(slot, int) or not 0 <= slot < max(3, len(slots)):
+            raise ValueError("Invalid voice slot")
+        slots.extend([""] * (slot + 1 - len(slots)))
+        slots[slot] = folder
         self._save()
         return self.state()
+
+    def pick_voice(self, slot):
+        d = self._dialog(webview.FileDialog.FOLDER)
+        return self._set_voice(slot, d[0]) if d else self.state()
+
+    def clear_voice(self, slot):
+        return self._set_voice(slot, "")
 
     def pick_music(self):
         d = self._dialog(webview.FileDialog.FOLDER)
@@ -489,9 +514,24 @@ class Api:
         webview.windows[0].destroy()
 
     def analyze(self):
+        root = self.s["root"]
+        voices = self.s.get("voice_slots", self.s["voices"]).copy()
+        bindings = self._voice_bindings
+
         def job(log):
-            m = core.analyze(self.s["root"], self._fx_names(), log, self.s["voices"], self.s["fx_mode"])
+            m = core.analyze(root, self._fx_names(), log, voices, self.s["fx_mode"])
             self.edit(m, 0)
+            # Плееру нужны папки уже собранного проекта даже после выбора новой озвучки.
+            # Старые версии при откате тоже читают привязки по полному пути.
+            saved = self.s["voices"].copy()
+            for path, folder in bindings.items():
+                if folder:
+                    saved[path] = folder
+                else:
+                    saved.pop(path, None)
+            if saved != self.s["voices"]:
+                self.s["voices"] = saved
+                self._save()
             return m
         self._bg(job, "onModel")
 

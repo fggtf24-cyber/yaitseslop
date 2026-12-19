@@ -94,7 +94,11 @@ button { font:inherit; color:inherit; }
 .path .p { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-2); direction:rtl; text-align:left; }
 
 .db { font-size:14px; margin-top:14px; }
-#view-build .db { --cols:minmax(0,1fr) 98px 84px 86px minmax(200px,33%); }
+#view-build .db { --cols:minmax(0,1fr) 98px 84px 86px minmax(220px,36%); }
+.voice-picker { display:flex; align-items:center; gap:6px; }
+.voice-picker .btn { min-width:0; height:26px; padding:0 8px; }
+.voice-picker .btn span { overflow:hidden; text-overflow:ellipsis; }
+.voice-picker .icon-btn, .voice-picker svg { flex:none; }
 #view-fx .db { --cols:28px minmax(0,1.1fr) minmax(0,1fr) 120px 170px 110px 40px; }
 .db-head, .db-row { display:grid; grid-template-columns:var(--cols); align-items:center; }
 .db-head { color:var(--text-2); border-top:1px solid var(--border); border-bottom:1px solid var(--border); height:34px; }
@@ -161,6 +165,12 @@ button { font:inherit; color:inherit; }
   gap:14px; border-bottom:1px solid var(--border); padding:9px 0; font-size:14px; }
 .ex-row .source { color:var(--text-2); font-size:12px; }
 .ex-row .subject, .ex-row .source { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.ex-row .subject:has(.ex-title) { display:flex; align-items:center; gap:8px; }
+.ex-title { flex:1; min-width:0; border:0; border-radius:4px; background:transparent; color:var(--text);
+  font:inherit; padding:4px 6px; text-overflow:ellipsis; }
+.ex-title:hover, .ex-title:focus { background:var(--bg-input); }
+.ex-title:focus { outline:2px solid var(--blue); outline-offset:-2px; }
+.ex-title::placeholder { color:var(--text-2); }
 .ex-link { display:inline; border:none; padding:0; background:none; color:var(--link); font-weight:500; cursor:pointer; }
 .ex-link:hover { text-decoration:underline; }
 #exMore { margin-top:12px; }
@@ -287,6 +297,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   .app { grid-template-columns:215px minmax(0,1fr); }
   .sidebar .appearance { margin-inline:10px; }
   .db-head .col-ico { display:none; }
+  #view-build .db { --cols:minmax(0,1fr) 76px 70px 58px minmax(212px,36%); }
   #view-fx .db { --cols:28px minmax(0,1.1fr) minmax(0,1fr) 100px 166px 94px 40px; }
   .cut-ed { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
   .wide { padding-inline:20px; }
@@ -335,11 +346,11 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   </div>
   <nav class="nav">
     <div class="item" data-go="stocks"><span class="em"><i data-ic="download"></i></span><span>Стоки</span><span class="badge" id="bStock"></span></div>
-    <div class="item" data-go="excluded"><span class="em"><i data-ic="ban"></i></span><span>Исключения</span><span class="badge" id="bExcluded"></span></div>
     <div class="item on" data-go="build"><span class="em"><i data-ic="clapper"></i></span><span>Сборка</span><span class="badge" id="bLangs"></span></div>
     <div class="item" data-go="timeline"><span class="em"><i data-ic="film"></i></span><span>Таймлайн</span><span class="badge" id="bTl"></span></div>
     <div class="item" data-go="music"><span class="em"><i data-ic="music"></i></span><span>Музыка</span><span class="badge" id="bMusic"></span></div>
     <div class="item" data-go="fx"><span class="em"><i data-ic="sparkles"></i></span><span>Переходы</span><span class="badge" id="bFx"></span></div>
+    <div class="item" data-go="excluded"><span class="em"><i data-ic="ban"></i></span><span>Исключения</span><span class="badge" id="bExcluded"></span></div>
     <div class="navsep"></div>
     <div class="item" data-go="settings"><span class="em"><i data-ic="sliders"></i></span><span>Настройки</span></div>
   </nav>
@@ -413,7 +424,8 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <p class="set-desc">Разделяй ID пробелами или переносами строк. По ID исключаются все разрешения. Если ID неизвестен, Яйцеслоп сравнит файлы после скачивания и пропустит точную копию.</p>
     <div class="ex-list-head">
       <h2>В списке <span id="exCount"></span></h2>
-      <input class="ex-input" id="exFilter" type="search" placeholder="Поиск по ID или имени" aria-label="Поиск по ID или имени">
+      <button class="btn btn-ghost" id="exLookup" hidden>Загрузить названия</button>
+      <input class="ex-input" id="exFilter" type="search" placeholder="Поиск по ID, названию, тегам" aria-label="Поиск по ID, названию, тегам">
     </div>
     <div id="exRows"></div>
     <button class="btn btn-ghost" id="exMore" hidden>Показать ещё</button>
@@ -432,11 +444,11 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     </div>
     <div id="rootBox" hidden>
       <div class="path"><span class="pi"><i data-ic="folder"></i></span><span class="p" id="rootPath"></span><button class="btn btn-ghost" data-act="pick_root">Сменить</button></div>
-      <div class="db">
+    </div>
+    <div class="db">
         <div class="db-head"><div><span class="col-ico">Aa</span>Язык</div><div><span class="col-ico">#</span>Глав</div>
           <div><span class="col-ico">#</span>Стоков</div><div><span class="col-ico">#</span>Фото</div><div><span class="col-ico"><i data-ic="mic"></i></span>Озвучка</div></div>
         <div id="langRows"></div>
-      </div>
     </div>
 
     <h2 class="section-title">Что получится</h2>
@@ -650,7 +662,13 @@ const translations = new Map([
   ["Добавить папку", "Add folder", "Додати папку"],
   ["Разделяй ID пробелами или переносами строк. По ID исключаются все разрешения. Если ID неизвестен, Яйцеслоп сравнит файлы после скачивания и пропустит точную копию.", "Separate IDs with spaces or line breaks. An ID excludes every resolution. When the ID is unknown, the app checks each download and skips exact copies.", "Розділяй ID пробілами або перенесеннями рядків. За ID виключаються всі роздільності. Якщо ID невідомий, програма порівняє файли після завантаження та пропустить точні копії."],
   ["В списке", "Excluded videos", "У списку"],
-  ["Поиск по ID или имени", "Search by ID or filename", "Пошук за ID або назвою"],
+  ["Поиск по ID, названию, тегам", "Search by ID, title or tags", "Пошук за ID, назвою чи тегами"],
+  ["Название или теги", "Title or tags", "Назва або теги"],
+  ["Загрузить названия", "Fetch titles", "Завантажити назви"],
+  ["Загружаю названия…", "Fetching titles…", "Завантажую назви…"],
+  ["До 10 видео за раз, один запрос к Pexels на видео", "Up to 10 videos at a time, one Pexels request per video", "До 10 відео за раз, один запит до Pexels на відео"],
+  ["Не удалось загрузить названия с Pexels. Их можно вписать вручную.", "Couldn’t fetch titles from Pexels. You can enter them manually.", "Не вдалося завантажити назви з Pexels. Їх можна вписати вручну."],
+  ["Загружено названий — {0} из {1}", "Fetched {0} of {1} titles", "Завантажено назв — {0} із {1}"],
   ["Показать ещё", "Show more", "Показати ще"],
   ["Стоки и фото из папок — на таймлайн под озвучку, с музыкой и переходами. На выходе XML для Premiere Pro.", "Build a timeline from footage and photos, match it to your voice-over, and add music and transitions. Export the edit as XML for Premiere Pro.", "Збери таймлайн із відео та фото під озвучення, додай музику й переходи. Експортуй монтаж у форматі XML для Premiere Pro."],
   ["Выбери папку с языками", "Choose the folder containing your languages", "Вибери папку з мовами"],
@@ -665,6 +683,10 @@ const translations = new Map([
   ["Стоков", "Clips", "Відео"],
   ["Фото", "Photos", "Фото"],
   ["Озвучка", "Voice-over", "Озвучення"],
+  ["Польский", "Polish", "Польська"],
+  ["Испанский", "Spanish", "Іспанська"],
+  ["Португальский", "Portuguese", "Португальська"],
+  ["Выбрать озвучку — {0}", "Select voice-over — {0}", "Вибрати озвучення — {0}"],
   ["Что получится", "Timeline tracks", "Доріжки таймлайну"],
   ["оверлеи переходов (если есть в пресете)", "transition overlays, if included in the preset", "відеонакладання переходів, якщо вони є в пресеті"],
   ["фото с тенью и наездом по двум ключам", "photos with a shadow and a two-keyframe zoom", "фото з тінню та наближенням за двома ключовими кадрами"],
@@ -1057,6 +1079,7 @@ function go(v) {
   document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.go === v));
   document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'view-' + v);
   if (v !== 'timeline') pause();
+  if (v === 'excluded') loadExTitles();
   if (v === 'timeline' && MODEL) commit(false);  // настройки/музыка/пресеты могли поменяться
 }
 let currentStatus = ['Готов', ''];
@@ -1064,6 +1087,33 @@ function status(t, state = '', ...args) {
   currentStatus = [t, state, ...args];
   $('#wstatText').textContent = tx(t, ...args);
   $('#wstat').dataset.s = state;
+}
+
+function renderVoiceRows(st) {
+  const names = ['Польский', 'Испанский', 'Португальский'];
+  const slots = st.voice_slots || [];
+  const count = Math.max(names.length, st.langs.length, slots.length);
+  const rows = Array.from({length: count}, (_, i) => {
+    const l = st.langs[i];
+    const name = names[i] ? tx(names[i]) : l?.name || String(i + 1);
+    const folder = slots[i] || l?.voice_dir || '';
+    const status = l?.voice
+      ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${l.voice === 'all' ? tx('весь язык') : esc(l.voice) + ' ' + tx('глав')}</span>`
+      : l ? `<span class="tag red">${tx('нет')}</span>` : '';
+    return `<div class="db-row">
+      <div class="name" title="${esc(l?.path || name)}"><span class="dim">${i + 1}.</span> ${esc(name)}</div>
+      <div class="dim">${l?.chapters ?? '—'}</div><div class="dim">${l?.videos ?? '—'}</div><div class="dim">${l?.photos ?? '—'}</div>
+      <div class="voice-picker">${status}
+        <button class="btn btn-ghost" data-voice="${i}" title="${esc(folder || tx('Выбрать озвучку — {0}', name))}" aria-label="${esc(tx('Выбрать озвучку — {0}', name))}">${ic('folder')}<span>${folder ? esc(base(folder)) : tx('Озвучка')}</span></button>
+        ${folder ? `<button class="icon-btn" data-unvoice="${i}" title="${esc(tx('Отвязать папку озвучки'))}" aria-label="${esc(tx('Отвязать папку озвучки') + ' — ' + name)}">${ic('x')}</button>` : ''}
+      </div></div>`;
+  });
+  if (st.root && !st.langs.length) {
+    const msg = st.root_audio ? tx('Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой {0} в строке языка.', ic('folder'))
+      : tx('Тут нет папок «язык / глава / 1.mp4…»');
+    rows.push(`<div class="db-empty">${msg}</div>`);
+  }
+  $('#langRows').innerHTML = rows.join('');
 }
 
 function render(st) {
@@ -1087,14 +1137,7 @@ function render(st) {
   if (st.model && !MODEL) setModel(st.model);
   $('#rootEmpty').hidden = !!st.root; $('#rootBox').hidden = !st.root;
   $('#rootPath').textContent = st.root;
-  $('#langRows').innerHTML = st.langs.length ? st.langs.map(l => `<div class="db-row"><div class="name">${ic('globe')} ${esc(l.name)}</div>
-    <div class="dim">${l.chapters}</div><div class="dim">${l.videos}</div><div class="dim">${l.photos}</div>
-    <div style="display:flex;align-items:center;gap:6px" title="${esc(l.voice_dir || '')}">
-      ${l.voice ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${l.voice === 'all' ? tx('весь язык') : esc(l.voice) + ' ' + tx('глав')}</span>` : `<span class="tag red">${tx('нет')}</span>`}
-      <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">${ic('folder')} ${l.voice_dir ? esc(base(l.voice_dir)) : tx('Озвучка')}</button>
-      ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="${esc(tx('Отвязать папку озвучки'))}">${ic('x')}</button>` : ''}</div></div>`).join('')
-    : `<div class="db-empty">${st.root_audio ? tx('Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой {0} в строке языка.', ic('folder'))
-      : tx('Тут нет папок «язык / глава / 1.mp4…»')}</div>`;
+  renderVoiceRows(st);
   $('#musicEmpty').hidden = !!st.music_dir; $('#musicBox').hidden = !st.music_dir;
   $('#musicPath').textContent = st.music_dir;
   $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
@@ -1141,7 +1184,7 @@ function onStocks(r) {
 let exLimit = 60, exBusy = false;
 function renderExclusions() {
   const all = S.excluded, q = $('#exFilter').value.trim().toLowerCase();
-  const matches = q ? all.filter(r => (r.key + ' ' + r.label).toLowerCase().includes(q)) : all;
+  const matches = q ? all.filter(r => [r.key, r.label, r.title].join(' ').toLowerCase().includes(q)) : all;
   $('#bExcluded').textContent = all.length || '';
   $('#stExcluded').textContent = all.length ? tx('При поиске на Pexels учитывается весь список ({0}).', all.length) : tx('Список пуст. Добавляй использованные видео вручную.');
   $('#exCount').textContent = q ? `· ${tx('{0} из {1}', matches.length, all.length)}` : `· ${all.length}`;
@@ -1149,14 +1192,94 @@ function renderExclusions() {
     const [type, value] = r.key.split(':'), byId = type === 'id';
     const title = byId ? `<button class="ex-link" data-open="https://www.pexels.com/video/${esc(value)}/" title="${esc(tx('Открыть на Pexels'))}">ID ${esc(value)}</button>` : esc(base(r.label));
     const detail = r.label || 'Pexels';
-    return `<div class="ex-row"><div style="min-width:0"><div class="subject">${title}</div>
+    const caption = byId ? `<input class="ex-title" data-caption="${esc(r.key)}" maxlength="180" spellcheck="false"
+      aria-label="${esc(tx('Название или теги'))} · ID ${esc(value)}" placeholder="${esc(tx('Название или теги'))}"
+      value="${esc(r.title || '')}" title="${esc(r.title || tx('Название или теги'))}">` : '';
+    return `<div class="ex-row"><div style="min-width:0"><div class="subject">${title}${caption}</div>
       <div class="source" title="${esc(detail)}">${esc(detail.split(/[\\/]/).slice(-4).join(' / '))}</div></div>
       <span class="tag ${byId ? 'blue' : 'gray'}">${byId ? tx('Все разрешения') : tx('Точная копия')}</span>
       <button class="btn btn-ghost" data-allow="${esc(r.key)}" title="${esc(tx('Убрать из исключений'))}">${tx('Разрешить')}</button></div>`;
   }).join('') || `<div class="db-empty">${q ? tx('Совпадений нет') : tx('Список пока пуст')}</div>`;
   $('#exMore').hidden = matches.length <= exLimit;
+  updateExLookup();
   toggleExclusionControls();
 }
+// Подписи храним отдельно от путей и ID. За один запуск автоматически запрашиваем до 10 видео.
+let exLooking = false, autoLookups = 10;
+const exTried = new Set();
+function updateExLookup() {
+  const b = $('#exLookup');
+  b.hidden = !S.stock?.pexels_key || !S.excluded.some(r => r.key.startsWith('id:') && !r.title);
+  b.disabled = exLooking;
+  b.title = tx('До 10 видео за раз, один запрос к Pexels на видео');
+  b.textContent = tx(exLooking ? 'Загружаю названия…' : 'Загрузить названия');
+}
+function setExTitle(key, title) {
+  const row = S.excluded.find(r => r.key === key);
+  if (!row) return;
+  row.title = title;
+  const input = $('#exRows').querySelector(`[data-caption="${CSS.escape(key)}"]`);
+  if (input) {
+    if (input !== document.activeElement) input.value = title;
+    input.defaultValue = title;
+    input.title = title || tx('Название или теги');
+  }
+  updateExLookup();
+}
+async function loadExTitles(manual = false) {
+  if (!S || exLooking || !api?.exclude_lookup) return;
+  updateExLookup();
+  if ($('#exLookup').hidden || (!manual && !autoLookups)) return;
+  const missing = S.excluded.filter(r => r.key.startsWith('id:') && !r.title);
+  const fresh = missing.filter(r => !exTried.has(r.key));
+  if (manual && !fresh.length) exTried.clear();
+  const batch = (manual && !fresh.length ? missing : fresh).slice(0, manual ? 10 : autoLookups);
+  if (!batch.length) return;
+  exLooking = true;
+  updateExLookup();
+  let found = 0, tried = 0;
+  try {
+    for (const {key} of batch) {
+      if ($('#view-excluded').hidden) break;
+      const row = S.excluded.find(r => r.key === key);
+      if (!row || row.title) continue;
+      exTried.add(key);
+      if (!manual) autoLookups--;
+      tried++;
+      const title = await api.exclude_lookup(key);
+      if (title && !row.title && S.excluded.includes(row)) {
+        setExTitle(key, title);
+        found++;
+      }
+    }
+    if (manual) exMessage(tx('Загружено названий — {0} из {1}', found, tried));
+  } catch {
+    autoLookups = 0;
+    if (manual) exMessage(tx('Не удалось загрузить названия с Pexels. Их можно вписать вручную.'), true);
+  } finally { exLooking = false; updateExLookup(); }
+}
+$('#exLookup').onclick = () => loadExTitles(true);
+$('#exRows').onkeydown = e => {
+  const input = e.target;
+  if (!input.dataset.caption || e.isComposing) return;
+  if (e.key === 'Escape') input.value = input.defaultValue;
+  if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); input.blur(); }
+};
+$('#exRows').addEventListener('focusout', async e => {
+  const input = e.target, key = input.dataset.caption;
+  if (!key) return;
+  const old = input.defaultValue;
+  if (input.value === old) return;
+  const text = input.value.trim();
+  setExTitle(key, text);
+  try {
+    const saved = await api.exclude_rename(key, text);
+    if (input.defaultValue === text) setExTitle(key, saved);
+  } catch (err) {
+    setExTitle(key, old);
+    exMessage(err.message || String(err), true);
+  }
+});
 function toggleExclusionControls() {
   $('#exTokens').disabled = exBusy;
   $('#exAdd').disabled = exBusy || !$('#exTokens').value.trim();
@@ -1186,6 +1309,7 @@ async function changeExclusions(action, key) {
       exLimit = 60; $('#exFilter').value = '';
     }
     renderExclusions();
+    if (action !== 'remove') loadExTitles();
   } catch (e) { exMessage(e.message || String(e), true); }
   finally { exBusy = false; toggleExclusionControls(); }
 }
@@ -2031,8 +2155,8 @@ document.addEventListener('click', async e => {
   const ce = e.target.closest('[data-cutedit]'); if (ce) return openCut(ce.dataset.cutedit);
   const sp = e.target.closest('[data-stpick]'); if (sp) return render(await api.stock_pick(sp.dataset.stpick));
   const ur = e.target.closest('[data-useroot]'); if (ur) { render(await api.use_root(ur.dataset.useroot)); return go('build'); }
-  const vo = e.target.closest('[data-voice]'); if (vo) return render(await api.pick_voice(vo.dataset.voice));
-  const uv = e.target.closest('[data-unvoice]'); if (uv) return render(await api.clear_voice(uv.dataset.unvoice));
+  const vo = e.target.closest('[data-voice]'); if (vo) return render(await api.pick_voice(+vo.dataset.voice));
+  const uv = e.target.closest('[data-unvoice]'); if (uv) return render(await api.clear_voice(+uv.dataset.unvoice));
   const lg = e.target.closest('[data-lang]'); if (lg) { pause(); CUR = +lg.dataset.lang; SEL = null; PPS = 0; PH = 0; return commit(false); }
   const nav = e.target.closest('[data-go]'); if (nav) return go(nav.dataset.go);
   const act = e.target.closest('[data-act]');

@@ -10,7 +10,7 @@ import re
 import shutil
 import sqlite3
 from contextlib import closing
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from core import tr
@@ -39,6 +39,24 @@ def pexels_id(token) -> str:
     return m[1].lstrip("0") if m else ""
 
 
+def video_title(video: dict) -> str:
+    """Вместо отдельного заголовка Pexels часто отдаёт описание в адресе видео."""
+    for field in ("title", "name"):
+        value = video.get(field)
+        if isinstance(value, str) and value.strip():
+            return " ".join(value.split())[:180]
+    url = str(video.get("url") or "").strip("<>\"'")
+    if pexels_id(url):
+        slug = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
+        match = re.fullmatch(r"(.+)-[0-9]+", slug)
+        if match:
+            title = " ".join(unquote(match[1]).replace("-", " ").split())
+            if title and title.lower() not in ("video", "free video"):
+                return (title[0].upper() + title[1:])[:180]
+    tags = video.get("tags") or []
+    return ", ".join(t.strip() for t in tags if isinstance(t, str) and t.strip())[:180] if isinstance(tags, list) else ""
+
+
 def file_digest(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -57,11 +75,48 @@ class Exclusions:
                 CREATE TABLE IF NOT EXISTS sources (digest TEXT PRIMARY KEY, video_id TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS excluded (key TEXT PRIMARY KEY, label TEXT NOT NULL, digest TEXT);
                 CREATE INDEX IF NOT EXISTS excluded_digest ON excluded(digest);
+                CREATE TABLE IF NOT EXISTS stock_titles (
+                    key TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', custom TEXT NOT NULL DEFAULT ''
+                );
             """)
 
     def rows(self) -> list[dict]:
         with closing(sqlite3.connect(self.path)) as db:
-            return [{"key": k, "label": label} for k, label in db.execute("SELECT key,label FROM excluded ORDER BY rowid DESC")]
+            return [{"key": k, "label": label, "title": title or ""} for k, label, title in db.execute("""
+                SELECT e.key, e.label, COALESCE(NULLIF(t.custom,''),t.title)
+                FROM excluded e LEFT JOIN stock_titles t ON t.key=e.key ORDER BY e.rowid DESC
+            """)]
+
+    @staticmethod
+    def _cache_title(db, key, title):
+        if title:
+            db.execute("""INSERT INTO stock_titles(key,title) VALUES(?,?)
+                          ON CONFLICT(key) DO UPDATE SET title=excluded.title WHERE stock_titles.title=''""", (key, title))
+
+    def rename(self, key: str, text: str) -> str:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("""INSERT INTO stock_titles(key,custom) SELECT key,? FROM excluded WHERE key=?
+                          ON CONFLICT(key) DO UPDATE SET custom=excluded.custom""", (" ".join(text.split())[:180], key))
+            row = db.execute("SELECT custom,title FROM stock_titles WHERE key=?", (key,)).fetchone()
+            return (row[0] or row[1]) if row else ""
+
+    def lookup_title(self, key: str, api_key: str) -> str:
+        if not api_key or not re.fullmatch(r"id:[1-9][0-9]{0,17}", key):
+            return ""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            row = db.execute("""SELECT t.custom,t.title FROM excluded e
+                                LEFT JOIN stock_titles t ON t.key=e.key WHERE e.key=?""", (key,)).fetchone()
+            if not row or any(row):
+                return (row[0] or row[1]) if row else ""
+            vid = key[3:]
+            req = Request(f"https://api.pexels.com/v1/videos/videos/{vid}", headers={**UA, "Authorization": api_key})
+            with urlopen(req, timeout=6) as response:
+                video = json.load(response)
+            if pexels_id(video.get("id")) != vid:
+                return ""
+            title = video_title(video)
+            self._cache_title(db, key, title)
+            return title
 
     def _add(self, entries) -> int:
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -74,6 +129,10 @@ class Exclusions:
         invalid = [s for s, vid in tokens_ids if not vid]
         valid = [("id:" + vid, "", None) for _, vid in tokens_ids if vid]
         added = self._add(valid)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for token, vid in tokens_ids:
+                if vid and "/" in token:
+                    self._cache_title(db, "id:" + vid, video_title({"url": token}))
         return {"added": added, "duplicates": len(valid) - added, "invalid": invalid}
 
     def add_files(self, paths: list[str], progress=None) -> dict:
@@ -103,15 +162,17 @@ class Exclusions:
     def remove(self, key: str) -> None:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DELETE FROM excluded WHERE key=?", (key,))
+            db.execute("UPDATE stock_titles SET custom='' WHERE key=?", (key,))
 
     def blocked(self, vid: str, digest: str | None = None) -> bool:
         with closing(sqlite3.connect(self.path)) as db:
             return db.execute("SELECT 1 FROM excluded WHERE key=? OR digest=? LIMIT 1", ("id:" + vid, digest)).fetchone() is not None
 
-    def remember_source(self, digest: str, vid: str) -> None:
+    def remember_source(self, digest: str, vid: str, title: str = "") -> None:
         if vid:
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("INSERT OR REPLACE INTO sources VALUES(?,?)", (digest, vid))
+                self._cache_title(db, "id:" + vid, title)
 
 
 def search(query: str, key: str, page: int = 1) -> list[dict]:
@@ -222,7 +283,7 @@ def _fetch(query, paths, key, min_dur, max_w, exclusions, stats, stop, log):
                         log(tr("      Пропускаю совпадение с файлом из исключений", "      Skipping a match on the exclusion list",
                                "      Пропускаю збіг із файлом у списку винятків"))
                         continue
-                    exclusions.remember_source(digest, vid)
+                    exclusions.remember_source(digest, vid, video_title(video) or query[:180])
                 os.replace(tmp, p)
             except Exception as e:
                 log(tr("      [!] Ошибка загрузки", "      [!] Download failed", "      [!] Помилка завантаження") + f" — {e}")

@@ -166,12 +166,14 @@ def apply_voice_dir(lang: dict, folder: str) -> None:
         lang["voice"] = files[0]
 
 
-def scan(root: str, voices: dict | None = None) -> list[dict]:
+def scan(root: str, voices: dict | list[str] | None = None) -> list[dict]:
     """[{name, path, voice, chapters: [{name, voice, items: [path]}]}]; язык/глава — папки, кадры — файлы с номером.
-    voices: {папка языка: папка с озвучкой}. Если root — сама папка языка, он и будет единственным языком."""
+    voices: папки озвучки по порядку строк или старый словарь путей. Если root — сама папка языка, он и будет единственным языком."""
     langs = [scan_lang(d.path) for d in sorted(os.scandir(root), key=lambda d: nkey(d.name))
              if d.is_dir() and not d.name.startswith("_")]
     langs = [l for l in langs if l["chapters"]] or [l for l in [scan_lang(root)] if l["chapters"]]
+    if isinstance(voices, list):
+        voices = {l["path"]: folder for l, folder in zip(langs, voices)}
     for l in langs:
         folder = (voices or {}).get(l["path"])
         if folder and os.path.isdir(folder):
@@ -551,7 +553,7 @@ def assign_fx(n: int, names: list[str], mode: str = "random") -> list[str]:
     return out
 
 
-def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = None, fx_mode: str = "random") -> dict:
+def analyze(root: str, fx_names: list[str], log=print, voices: dict | list[str] | None = None, fx_mode: str = "random") -> dict:
     langs = scan(root, voices)
     if not langs:
         raise RuntimeError(tr("Языки не найдены. Проверь структуру папок — язык / глава / 1.mp4, 2.jpg…",

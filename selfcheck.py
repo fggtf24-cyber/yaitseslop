@@ -1,6 +1,7 @@
 """Самопроверка: генерит тестовые исходники через ffmpeg, собирает XML и проверяет тайминги. python selfcheck.py"""
 import os
 import json
+import io
 import shutil
 import subprocess
 import sys
@@ -308,6 +309,55 @@ with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc / 
     assert app.load()["language"] == "uk" and app.load()["theme"] == "light"
     api.set("language", "ru")
 
+    # Сначала озвучка в «Сборке», затем новая папка скачивания и «Открыть в Сборке».
+    src = Path(tmp, "src")
+    new = Path(tmp, "новые стоки")
+    new.mkdir()
+    vo2 = Path(tmp, "исп")
+    vo2.mkdir()
+    shutil.copyfile(mus[0], vo2 / "001.mp3")
+    selected = [vd, str(vo2)]
+    def voice_dirs(state):
+        return [lang["voice_dir"] for lang in state["langs"]]
+
+    vo3 = Path(tmp, "порт")
+    vo3.mkdir()
+    shutil.copyfile(mus[1], vo3 / "001.mp3")
+    selected.append(str(vo3))
+    api.s["root"] = ""
+    with patch.object(api, "_dialog", side_effect=[[str(vo2)], [vd], [str(vo3)], [str(new)]]):
+        assert api.pick_voice(1)["voice_slots"] == ["", str(vo2)]
+        api.pick_voice(0)
+        api.pick_voice(2)
+        assert api.stock_pick("out")["voice_slots"] == selected
+    assert api.use_root(str(new))["langs"] == []
+    for language in ("группа10", "группа2", "группа1"):
+        chapter = new / language / "0"
+        chapter.mkdir(parents=True)
+        shutil.copyfile(src / "1" / "0" / "2.jpg", chapter / "1.jpg")
+    api = app.Api()  # перезапуск после скачивания
+    assert voice_dirs(api.state()) == selected
+    with patch.object(api, "_bg", side_effect=lambda job, callback: job(lambda _: None)):
+        api.analyze()
+    rebuilt = api.state()["model"]
+    assert [l["blocks"][0]["voice"] for l in rebuilt["langs"]] == [
+        str(Path(vd, "001.mp3")), str(vo2 / "001.mp3"), str(vo3 / "001.mp3")]
+    assert [Path(l["blocks"][0]["shots"][0]["path"]).parents[1].name for l in rebuilt["langs"]] == [
+        "группа1", "группа2", "группа10"]
+    assert api._allowed(str(vo2 / "001.mp3"))
+    with patch.object(api, "_dialog", side_effect=[[str(src)], [str(new)]]):
+        assert voice_dirs(api.pick_root()) == selected[:2]
+        assert voice_dirs(api.pick_root()) == selected
+    assert voice_dirs(api.clear_voice(0)) == [None, str(vo2), str(vo3)]
+    assert app.load()["voices"][str(new / "группа1")] == vd
+    assert api._allowed(str(Path(vd, "001.mp3")))
+    assert voice_dirs(app.Api().state()) == [None, str(vo2), str(vo3)]
+    # Настройки предыдущей версии: порядок выбора папок не меняет порядок строк.
+    api.s.pop("voice_slots")
+    api.s.update(root=str(src), voices={str(src / "2"): str(vo2), str(src / "1"): vd})
+    assert api.state()["voice_slots"] == selected[:2]
+    assert voice_dirs(api.use_root(str(new))) == selected[:2] + [None]
+
 # Музыка заканчивается на коротком фрагменте второго трека. Уровень в точке смены должен совпадать.
 tone = str(qc / "тон.wav")
 ff("-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=2", "-c:a", "pcm_s16le", tone)
@@ -329,6 +379,23 @@ assert db.add_text("42, https://www.pexels.com/ru-ru/video/foo-42/; #0077 bad 1.
 assert stocks.pexels_id("https://videos.pexels.com/video-files/123/123-hd_1920_1080_30fps.mp4") == "123"
 assert not stocks.pexels_id("https://notpexels.com/video/456/") and not stocks.pexels_id("1.mp4")
 assert len(stocks.Exclusions(db_path).rows()) == 2  # перезапуск
+def caption(vid):
+    return next(row["title"] for row in stocks.Exclusions(db_path).rows() if row["key"] == f"id:{vid}")
+assert caption(42) == "Foo" and not caption(77)
+assert stocks.video_title({"url": "https://www.pexels.com/video/night-city-55/"}) == "Night city"
+assert stocks.video_title({"url": "https://www.pexels.com/video/55/", "tags": ["city", "river"]}) == "city, river"
+assert not stocks.video_title({"url": "https://videos.pexels.com/video-files/55/55-hd_1920_1080_30fps.mp4"})
+with patch.object(stocks, "urlopen", return_value=io.BytesIO(
+        b'{"id":77,"url":"https://www.pexels.com/video/snowy-hills-77/"}')) as request:
+    assert not db.lookup_title("id:999", "test") and not db.lookup_title("id:77", "")
+    assert db.lookup_title("id:77", "test") == "Snowy hills"
+    assert request.call_args.args[0].full_url == "https://api.pexels.com/v1/videos/videos/77"
+    assert db.lookup_title("id:77", "test") == caption(77) == "Snowy hills" and request.call_count == 1
+    assert db.rename("id:77", '  Зима,  "горы"  ') == 'Зима, "горы"'
+    assert db.add_text("https://www.pexels.com/video/other-77/")["duplicates"] == 1
+    assert db.lookup_title("id:77", "test") == caption(77) == 'Зима, "горы"' and db.blocked("77")
+    assert db.rename("id:77", "") == "Snowy hills" and request.call_count == 1
+    assert not db.rename("id:5555", "other") and not db.blocked("5555")
 old = Path(tmp, "переименованное.mp4")
 old.write_bytes(b"same footage")
 assert db.add_files([str(old), str(old)])["added"] == 1
@@ -353,6 +420,7 @@ used = Path(tmp, "run1/1/0/1.mp4")
 assert used.read_bytes() == b"91-hd"
 assert grab("run2", [91])["stocks"] == 1 and len(db.rows()) == 3
 assert db.add_files([str(used)])["added"] == 1 and db.blocked("91")
+assert caption(91) == "лес"  # При отсутствии подписи у Pexels используем запрос из сценария.
 assert grab("run3", [91, 92], 0)["excluded"] == 1 and seen[-1] == "92-4k"
 assert grab("run4", [42, 77, 91])["unfilled"] == 1 and not Path(tmp, "run4/1/0/1.mp4").exists()
 assert grab("run1", [92])["skipped"] == 1 and used.read_bytes() == b"91-hd"
