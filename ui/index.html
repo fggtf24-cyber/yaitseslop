@@ -3,13 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>Яйцеслоп</title>
-<script>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
+<script>
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeColor = value => ['light', 'dark'].includes(value) ? value : systemDark.matches ? 'dark' : 'light';
+let initialTheme = 'system';
+try { initialTheme = localStorage.getItem('yaitseslop-theme') || 'system'; } catch { }
+document.documentElement.dataset.theme = themeColor(initialTheme);
+</script>
 <style>
 /* визуальный язык Notion — как в Яйцерезе */
 :root, :root[data-theme="light"] {
   --bg:#fff; --bg-side:#f7f7f5; --bg-hover:rgba(55,53,47,.06); --bg-active:rgba(55,53,47,.1); --bg-callout:#f1f1ef;
-  --bg-input:rgba(242,241,238,.6); --text:#37352f; --text-2:rgba(55,53,47,.65); --text-3:rgba(55,53,47,.45);
-  --border:rgba(55,53,47,.09); --border-strong:rgba(55,53,47,.16); --blue:#2383e2; --blue-hover:#0077d4;
+  --bg-input:rgba(242,241,238,.6); --text:#37352f; --text-2:#62615d; --text-3:#706f6b;
+  --border:rgba(55,53,47,.11); --border-strong:rgba(55,53,47,.2); --blue:#176fc2; --blue-hover:#105da5;
+  --link:var(--blue);
   --knob-shadow:0 1px 3px rgba(15,15,15,.25);
   --tag-gray-bg:#e3e2e0; --tag-gray:#32302c; --tag-green-bg:#dbeddb; --tag-green:#1c3829; --tag-blue-bg:#d3e5ef; --tag-blue:#183347;
   --tag-red-bg:#ffe2dd; --tag-red:#5d1715; --tag-yellow-bg:#fdecc8; --tag-yellow:#402c1b; --tag-purple-bg:#e8deee; --tag-purple:#412454;
@@ -17,7 +24,8 @@
 }
 :root[data-theme="dark"] {
   --bg:#191919; --bg-side:#202020; --bg-hover:rgba(255,255,255,.055); --bg-active:rgba(255,255,255,.09); --bg-callout:#252525;
-  --bg-input:rgba(255,255,255,.055); --text:rgba(255,255,255,.81); --text-2:rgba(255,255,255,.46); --text-3:rgba(255,255,255,.282);
+  --bg-input:rgba(255,255,255,.055); --text:#e2e2e2; --text-2:#b4b4b4; --text-3:#9b9b9b;
+  --link:#64afff;
   --border:rgba(255,255,255,.094); --border-strong:rgba(255,255,255,.14); --knob-shadow:0 1px 3px rgba(0,0,0,.5);
   --tag-gray-bg:#373737; --tag-gray:rgba(255,255,255,.81); --tag-green-bg:#2b593f; --tag-green:rgba(255,255,255,.81);
   --tag-blue-bg:#28456c; --tag-blue:rgba(255,255,255,.81); --tag-red-bg:#6e3630; --tag-red:rgba(255,255,255,.81);
@@ -34,7 +42,7 @@ button { font:inherit; color:inherit; }
 [data-theme="dark"] ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); }
 
 .app { display:grid; grid-template-columns:248px minmax(0,1fr); height:100vh; }
-.sidebar { background:var(--bg-side); display:flex; flex-direction:column; box-shadow:var(--border) -1px 0 0 0 inset; }
+.sidebar { background:var(--bg-side); display:flex; flex-direction:column; box-shadow:var(--border) -1px 0 0 0 inset; min-height:0; overflow-y:auto; }
 .ws { display:flex; align-items:center; gap:12px; height:64px; margin:10px 10px 12px; padding:0 10px; }
 .wicon { width:38px; height:38px; display:grid; place-items:center; }
 .wname { font-weight:700; font-size:17px; line-height:1.2; letter-spacing:-.01em; }
@@ -73,7 +81,7 @@ button { font:inherit; color:inherit; }
 .btn-secondary:hover { background:var(--bg-hover); }
 .btn-ghost { background:transparent; color:var(--text-2); }
 .btn-ghost:hover { background:var(--bg-hover); color:var(--text); }
-.page-actions { display:flex; align-items:center; gap:14px; margin-top:32px; }
+.page-actions { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin-top:32px; }
 .hint { color:var(--text-3); font-size:14px; }
 
 .drop-empty { border:1.5px dashed var(--border-strong); border-radius:10px; padding:36px 24px; display:flex; flex-direction:column;
@@ -86,6 +94,8 @@ button { font:inherit; color:inherit; }
 .path .p { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-2); direction:rtl; text-align:left; }
 
 .db { font-size:14px; margin-top:14px; }
+#view-build .db { --cols:minmax(0,1fr) 98px 84px 86px minmax(200px,33%); }
+#view-fx .db { --cols:28px minmax(0,1.1fr) minmax(0,1fr) 120px 170px 110px 40px; }
 .db-head, .db-row { display:grid; grid-template-columns:var(--cols); align-items:center; }
 .db-head { color:var(--text-2); border-top:1px solid var(--border); border-bottom:1px solid var(--border); height:34px; }
 .db-head > div { padding:0 8px; border-right:1px solid var(--border); height:100%; display:flex; align-items:center; gap:6px; }
@@ -98,7 +108,7 @@ button { font:inherit; color:inherit; }
 .db-row .name { font-weight:500; }
 .db-row .dim { color:var(--text-2); }
 .db-row .x { opacity:0; transition:opacity .12s; text-align:right; }
-.db-row:hover .x { opacity:1; }
+.db-row:hover .x, .db-row:focus-within .x { opacity:1; }
 .db-empty { color:var(--text-3); font-size:14px; padding:10px 8px; border-bottom:1px solid var(--border); }
 .icon-btn { width:28px; height:28px; border:0; background:transparent; border-radius:4px; cursor:pointer; color:var(--text-2); }
 .ic { width:16px; height:16px; flex:none; vertical-align:-3px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -124,8 +134,8 @@ button { font:inherit; color:inherit; }
 .set-row:hover { background:var(--bg-hover); }
 .set-text { flex:1; min-width:0; }
 .set-label { font-size:14px; font-weight:500; }
-.set-desc { font-size:12px; color:var(--text-2); margin-top:1px; line-height:1.4; }
-.switch { width:30px; height:18px; border-radius:44px; background:rgba(135,131,120,.3); position:relative; flex:none; cursor:pointer; transition:background .2s; }
+.set-desc { font-size:13px; color:var(--text-2); margin-top:2px; line-height:1.4; overflow-wrap:anywhere; }
+.switch { width:30px; height:18px; padding:0; border:0; border-radius:44px; background:rgba(135,131,120,.3); position:relative; flex:none; cursor:pointer; transition:background .2s; }
 [data-theme="dark"] .switch { background:rgba(202,204,206,.2); }
 .switch::after { content:""; position:absolute; width:14px; height:14px; border-radius:50%; background:#fff; top:2px; left:2px;
   transition:transform .2s cubic-bezier(.3,.7,.3,1); box-shadow:var(--knob-shadow); }
@@ -135,13 +145,39 @@ button { font:inherit; color:inherit; }
   background:var(--bg-input); box-shadow:inset 0 0 0 1px var(--border); text-align:right; outline:none; }
 .num input:focus { box-shadow:inset 0 0 0 1px var(--blue), 0 0 0 3px rgba(35,131,226,.2); }
 
+.ex-input, #rollbackVersion { background:var(--bg-input); color:var(--text); border:1px solid var(--border-strong);
+  font:inherit; font-size:14px; padding:6px 10px; border-radius:6px; min-width:0; }
+.ex-input:focus, #rollbackVersion:focus { outline:2px solid var(--blue); outline-offset:1px; }
+#exTokens { display:block; width:100%; min-height:80px; resize:vertical; margin:6px 0 10px; line-height:1.55; }
+.ex-actions, .ex-list-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.ex-actions button:disabled, .ex-row button:disabled { opacity:.5; cursor:default; }
+.ex-actions .btn-primary { margin-right:auto; }
+#exNote { font-size:13px; color:var(--text-2); margin:10px 0 0; overflow-wrap:anywhere; }
+#exNote.error { color:var(--c-red); }
+.ex-list-head { margin:28px 0 8px; padding-bottom:10px; border-bottom:1px solid var(--border); }
+.ex-list-head h2 { font-size:18px; font-weight:600; margin:0 auto 0 0; }
+#exFilter { width:min(240px, 100%); }
+.ex-row { display:grid; grid-template-columns:minmax(0,1fr) max-content max-content; align-items:center;
+  gap:14px; border-bottom:1px solid var(--border); padding:9px 0; font-size:14px; }
+.ex-row .source { color:var(--text-2); font-size:12px; }
+.ex-row .subject, .ex-row .source { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.ex-link { display:inline; border:none; padding:0; background:none; color:var(--link); font-weight:500; cursor:pointer; }
+.ex-link:hover { text-decoration:underline; }
+#exMore { margin-top:12px; }
+#rollbackBox .set-row { flex-wrap:wrap; }
+#rollbackBox .set-text { min-width:185px; }
+@media (max-width:1000px) {
+  .page { padding-inline:28px; }
+}
+
 .callout { display:flex; gap:10px; padding:14px 16px; border-radius:8px; background:var(--bg-callout); font-size:14px; line-height:1.5; }
+.callout > div { min-width:0; overflow-wrap:anywhere; }
 .callout .emoji { font-size:18px; line-height:1.2; }
 .callout.warn { background:var(--tag-yellow-bg); color:var(--tag-yellow); }
 .callout.err { background:var(--tag-red-bg); color:var(--tag-red); }
 .log { margin-top:18px; font:12.5px/1.6 ui-monospace,Consolas,monospace; color:var(--text-2); white-space:pre-wrap; max-height:260px; overflow:auto;
   background:var(--bg-callout); border-radius:8px; padding:12px 14px; user-select:text; }
-.layers { display:grid; grid-template-columns:52px 1fr; gap:4px 12px; font-size:14px; color:var(--text-2); margin-top:4px; }
+.layers { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; font-size:14px; color:var(--text-2); margin-top:4px; }
 .layers b { color:var(--text); font-weight:600; }
 
 /* ---------- таймлайн (цвета дорожек как в Яйцерезе) ---------- */
@@ -150,7 +186,8 @@ button { font:inherit; color:inherit; }
 :root[data-theme="dark"] { --trk-video:#3b6b9a; --trk-video-sel:#5c93cc; --trk-photo:#5f4a86; --trk-ovl:#7a4f2a; --trk-voice:#2f6b47;
   --trk-music:#2f5e5a; --trk-sfx:#8a6a26; --trk-lane:rgba(255,255,255,.025); --trk-label:rgba(255,255,255,.9); }
 .wide { padding:24px 32px 80px; }
-.tl-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+.tl-head { position:sticky; top:0; z-index:12; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  background:var(--bg); margin:-10px -8px 6px; padding:10px 8px; border-bottom:1px solid var(--border); }
 .tl-head .page-title { font-size:30px; margin:0 12px 0 0; }
 .tl-head .sp { flex:1; }
 .stats { color:var(--text-2); font-size:14px; margin-bottom:14px; }
@@ -192,7 +229,7 @@ button { font:inherit; color:inherit; }
 .vol { display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--text-2); margin-right:6px; }
 .vols { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 12px 2px; }
 /* число как в Premiere: тянешь мышью влево-вправо (Shift — точнее) или кликаешь и вписываешь */
-.hot { color:var(--blue); cursor:ew-resize; font-variant-numeric:tabular-nums; border-bottom:1px dashed currentColor; padding:0 1px; white-space:nowrap; user-select:none; }
+.hot { color:var(--link); cursor:ew-resize; font-variant-numeric:tabular-nums; border-bottom:1px dashed currentColor; padding:0 1px; white-space:nowrap; user-select:none; }
 .hot input { width:60px; font:inherit; color:var(--text); background:var(--bg-input); border:0; border-radius:3px; padding:0 4px;
   box-shadow:inset 0 0 0 1px var(--blue); outline:none; }
 /* вкладки языков — как в браузере: прилеплены к верху таймлайна, активная сливается с линейкой */
@@ -208,14 +245,14 @@ button { font:inherit; color:inherit; }
 .cut-ed .stage { background:#000; }
 .cut-ed .stage video { opacity:1; object-fit:contain; }
 .cut-ed .only-sound { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.5); font-size:14px; }
-.cut-ed input[type=range] { width:100%; accent-color:var(--blue); }
+.cut-ed input[type=range] { width:100%; accent-color:var(--link); }
 .cut-ed .row2 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .cut-ed .t { font-weight:600; margin-bottom:8px; }
 .cut-ed .d { color:var(--text-2); font-size:13px; }
 .kb { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:60%; }
 .kb kbd { display:inline-flex; gap:6px; align-items:center; font-size:12.5px; padding:4px 7px; }
 .kb kbd span { cursor:pointer; color:var(--text-3); } .kb kbd span:hover { color:var(--c-red); }
-.kb .wait { color:var(--blue); font-size:13px; }
+.kb .wait { color:var(--link); font-size:13px; }
 .insp { margin-top:14px; display:flex; gap:16px; align-items:center; padding:12px 14px; border-radius:8px; background:var(--bg-callout); font-size:14px; min-height:68px; }
 .insp img { height:56px; border-radius:4px; }
 .insp .grow { flex:1; min-width:0; }
@@ -234,20 +271,58 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 #ov { mix-blend-mode:screen; }  /* засветы на чёрном — как Screen в Premiere */
 #pBg { background-size:cover; background-position:center; transform:scale(1.1); }
 #pTopWrap { display:flex; align-items:center; justify-content:center; }
+#pTop { width:100%; height:100%; object-fit:contain; }
 .stage-empty { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.4); font-size:14px; }
 .tc { font:600 30px/1 ui-monospace,Consolas,monospace; letter-spacing:-.02em; }
 .tc span { color:var(--text-3); font-size:16px; font-weight:500; }
 .transport { display:flex; gap:8px; margin:14px 0 12px; flex-wrap:wrap; align-items:center; }
 .transport .seg { margin-left:6px; }
+#proxyStop { margin-bottom:12px; }
+#proxyProgress { color:var(--text-2); font-variant-numeric:tabular-nums; }
 .pl .insp { margin-top:0; flex-wrap:wrap; }
 .ph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#e5484d; z-index:8; pointer-events:none; }
 .ph::before { content:""; position:absolute; top:0; left:-5px; border:6px solid transparent; border-top-color:#e5484d; }
 .ruler { cursor:ew-resize; }
+@media (max-width:1150px) {
+  .app { grid-template-columns:215px minmax(0,1fr); }
+  .sidebar .appearance { margin-inline:10px; }
+  .db-head .col-ico { display:none; }
+  #view-fx .db { --cols:28px minmax(0,1.1fr) minmax(0,1fr) 100px 166px 94px 40px; }
+  .cut-ed { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
+  .wide { padding-inline:20px; }
+  .tl-head { gap:6px; }
+  .tl-head .btn { padding-inline:6px; }
+  .tl-head .page-title { font-size:22px; margin-right:0; }
+  .pl { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:14px; }
+  .pl .insp .grow { min-width:100%; }
+  .pl .insp select { max-width:100%; }
+  .tc { font-size:24px; }
+  .transport { margin:10px 0; gap:6px; }
+  .transport .seg { margin-left:0; }
+  .tabs-row { display:flex; justify-content:flex-end; }
+  .tabs { overflow-x:auto; }
+}
+@media (max-width:980px) {
+  .tl-head { gap:4px; }
+  .tl-head .page-title { font-size:20px; }
+  .tl-head .btn { font-size:13px; gap:4px; }
+}
 .dcard { margin:8px 12px 10px; padding:14px; border-radius:14px; background:var(--bg); box-shadow:var(--border) 0 0 0 1px inset, 0 1px 2px rgba(15,15,15,.03); }
 .dcard .dtop { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13.5px; }
 .dsub { margin-top:6px; font-size:12px; color:var(--text-2); line-height:1.45; max-height:90px; overflow:hidden; white-space:pre-line; }
 .ver { font-size:12px; color:var(--text-3); padding:0 22px 14px; }
-.toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2f2f2f; color:#fff; padding:9px 16px; border-radius:8px;
+.appearance { display:grid; gap:8px; margin:16px 14px 12px; }
+.appearance .seg { width:100%; min-width:0; }
+.appearance .seg button { padding:5px 4px; font-size:12.5px; flex:1 0 auto; min-height:28px; }
+.appearance .seg button:hover { color:var(--text); }
+.appearance .seg button:focus-visible { outline:2px solid var(--blue); }
+::view-transition-old(root), ::view-transition-new(root) { animation:none; mix-blend-mode:normal; }
+@media (prefers-reduced-motion:reduce) {
+  .view, .toast, .db-row { animation:none; }
+  .item, .btn, .switch, .switch::after { transition:none; }
+}
+.toast { position:fixed; left:50%; bottom:24px; translate:-50% 0; width:max-content; max-width:calc(100vw - 48px);
+  overflow-wrap:anywhere; background:#2f2f2f; color:#fff; padding:9px 16px; border-radius:8px;
   font-size:14px; box-shadow:0 6px 24px rgba(0,0,0,.3); z-index:99; animation:viewIn .2s both; }
 </style>
 </head>
@@ -260,6 +335,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   </div>
   <nav class="nav">
     <div class="item" data-go="stocks"><span class="em"><i data-ic="download"></i></span><span>Стоки</span><span class="badge" id="bStock"></span></div>
+    <div class="item" data-go="excluded"><span class="em"><i data-ic="ban"></i></span><span>Исключения</span><span class="badge" id="bExcluded"></span></div>
     <div class="item on" data-go="build"><span class="em"><i data-ic="clapper"></i></span><span>Сборка</span><span class="badge" id="bLangs"></span></div>
     <div class="item" data-go="timeline"><span class="em"><i data-ic="film"></i></span><span>Таймлайн</span><span class="badge" id="bTl"></span></div>
     <div class="item" data-go="music"><span class="em"><i data-ic="music"></i></span><span>Музыка</span><span class="badge" id="bMusic"></span></div>
@@ -273,6 +349,18 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div class="dsub" id="updNotes"></div>
     <button class="btn btn-primary" id="updBtn" style="margin-top:10px;width:100%;justify-content:center"></button>
   </div>
+  <div class="appearance">
+    <div class="seg" id="uiLanguages" role="group" aria-label="Язык интерфейса">
+      <button data-ui-lang="ru" lang="ru" title="Русский">RU</button>
+      <button data-ui-lang="en" lang="en" title="English">EN</button>
+      <button data-ui-lang="uk" lang="uk" title="Українська">УКР</button>
+    </div>
+    <div class="seg" id="uiThemes" role="group" aria-label="Тема оформления">
+      <button data-ui-theme="light">Светлая</button>
+      <button data-ui-theme="dark">Тёмная</button>
+      <button data-ui-theme="system" title="Использовать оформление Windows">Системная</button>
+    </div>
+  </div>
   <div class="ver" id="ver"></div>
 </aside>
 
@@ -285,7 +373,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <h2 class="section-title">Откуда и куда</h2>
     <div class="set-row"><div class="set-text"><div class="set-label">Нотбук</div><div class="set-desc" id="stStory"></div></div>
       <button class="btn btn-secondary" data-stpick="story">Выбрать файл</button></div>
-    <div class="set-row"><div class="set-text"><div class="set-label">Материалы справы</div><div class="set-desc" id="stMaterials"></div></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Материалы проекта</div><div class="set-desc" id="stMaterials"></div></div>
       <button class="btn btn-secondary" data-stpick="materials">Выбрать папку</button></div>
     <div class="set-row"><div class="set-text"><div class="set-label">Куда качать стоки</div><div class="set-desc" id="stOut"></div></div>
       <button class="btn btn-secondary" data-stpick="out">Выбрать папку</button></div>
@@ -299,6 +387,8 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div class="set-row"><div class="set-text"><div class="set-label">Качество стоков</div><div class="set-desc">4K весит в разы больше и тормозит превью, а в Premiere всё равно ляжет в Full HD</div></div>
       <div class="insp" style="margin:0;padding:0;min-height:0;background:none"><select data-st="stock_max_w">
         <option value="1920">до Full HD</option><option value="1280">до 720p</option><option value="0">максимальное (4K)</option></select></div></div>
+    <div class="set-row"><div class="set-text"><div class="set-label">Исключения</div><div class="set-desc" id="stExcluded"></div></div>
+      <button class="btn btn-secondary" data-go="excluded">Изменить список</button></div>
     <div class="page-actions">
       <button class="btn btn-primary btn-lg" id="stockBtn"><i data-ic="download"></i> Скачать стоки</button>
       <button class="btn btn-secondary btn-lg" id="stockStop" hidden><i data-ic="stop"></i> Стоп</button>
@@ -306,6 +396,27 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     </div>
     <div class="result" style="margin-top:20px" hidden></div>
     <div class="log" hidden></div>
+  </section>
+
+  <!-- Исключения из будущего поиска Pexels -->
+  <section class="view page" id="view-excluded" hidden>
+    <h1 class="page-title">Исключения</h1>
+    <p class="page-sub">Яйцеслоп пропускает эти видео при поиске на Pexels во всех проектах. Список пополняешь только ты. Уже скачанные файлы остаются на месте.</p>
+    <label class="set-label" for="exTokens">ID или ссылки на видео Pexels</label>
+    <textarea id="exTokens" class="ex-input" rows="3" placeholder="Например, 856857 или https://www.pexels.com/video/856857/" spellcheck="false"></textarea>
+    <div class="ex-actions">
+      <button class="btn btn-primary" id="exAdd" disabled><i data-ic="plus"></i> Добавить в список</button>
+      <button class="btn btn-secondary" id="exFiles"><i data-ic="film"></i> Выбрать видео</button>
+      <button class="btn btn-secondary" id="exFolder"><i data-ic="folder"></i> Добавить папку</button>
+    </div>
+    <div id="exNote" role="status" aria-live="polite"></div>
+    <p class="set-desc">Разделяй ID пробелами или переносами строк. По ID исключаются все разрешения. Если ID неизвестен, Яйцеслоп сравнит файлы после скачивания и пропустит точную копию.</p>
+    <div class="ex-list-head">
+      <h2>В списке <span id="exCount"></span></h2>
+      <input class="ex-input" id="exFilter" type="search" placeholder="Поиск по ID или имени" aria-label="Поиск по ID или имени">
+    </div>
+    <div id="exRows"></div>
+    <button class="btn btn-ghost" id="exMore" hidden>Показать ещё</button>
   </section>
 
   <!-- Сборка -->
@@ -316,12 +427,12 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div class="drop-empty" id="rootEmpty" data-act="pick_root">
       <div class="drop-art"><i data-ic="folder"></i></div>
       <div class="drop-title">Выбери папку с языками</div>
-      <div class="drop-hint">«Готовые папки» из sorter.py: <b>язык / глава / 1.mp4, 2.jpg…</b><br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой <i data-ic="folder"></i> в строке языка.</div>
+      <div class="drop-hint">Пример структуры папок — <b>язык / глава / 1.mp4, 2.jpg, 3.avif…</b><br>Фото — JPG, JFIF, PNG, WebP, AVIF, BMP и TIFF.<br>Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой <i data-ic="folder"></i> в строке языка.</div>
       <button class="btn btn-secondary">Выбрать папку</button>
     </div>
     <div id="rootBox" hidden>
       <div class="path"><span class="pi"><i data-ic="folder"></i></span><span class="p" id="rootPath"></span><button class="btn btn-ghost" data-act="pick_root">Сменить</button></div>
-      <div class="db" style="--cols:minmax(0,1fr) 80px 80px 80px 260px">
+      <div class="db">
         <div class="db-head"><div><span class="col-ico">Aa</span>Язык</div><div><span class="col-ico">#</span>Глав</div>
           <div><span class="col-ico">#</span>Стоков</div><div><span class="col-ico">#</span>Фото</div><div><span class="col-ico"><i data-ic="mic"></i></span>Озвучка</div></div>
         <div id="langRows"></div>
@@ -330,10 +441,10 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 
     <h2 class="section-title">Что получится</h2>
     <div class="layers">
-      <b>V3+</b><span>оверлеи переходов (если есть в пресете)</span>
-      <b>V2</b><span>фото с тенью + медленный наезд двумя линейными ключами</span>
-      <b>V1</b><span>стоки (скорость под озвучку, скейл под Full HD) и размытый тёмный дубль фото</span>
-      <b>A1</b><span>озвучка</span><b>A2</b><span>музыка по очереди со вкладки «Музыка»</span><b>A3+</b><span>звуки переходов на каждой склейке</span>
+      <b>FX 1</b><span>оверлеи переходов (если есть в пресете)</span>
+      <b>VIDEO 2</b><span>фото с тенью и наездом по двум ключам</span>
+      <b>VIDEO 1</b><span>стоки под озвучку в Full HD и размытый тёмный фон для фото</span>
+      <b>VO 1</b><span>озвучка</span><b>MUSIC 1</b><span>треки по порядку со вкладки «Музыка»</span><b>SFX 1</b><span>звуки переходов на склейках</span>
     </div>
 
     <div class="page-actions">
@@ -358,9 +469,10 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
         <div class="sp"></div>
         <button class="btn btn-ghost" id="undoBtn" title="Ctrl+Z"><i data-ic="undo"></i> Отменить</button>
         <button class="btn btn-ghost" id="rollBtn" title="Заново расставить переходы на всех склейках этого языка (случайно или по порядку — см. «Переходы»)"><i data-ic="dice"></i> Переходы</button>
-        <button class="btn btn-ghost" id="zoomOut" title="Зум −"><i data-ic="minus"></i></button><button class="btn btn-ghost" id="zoomIn" title="Зум +"><i data-ic="plus"></i></button>
+        <button class="btn btn-ghost" id="zoomOut" title="Зум −" aria-label="Уменьшить масштаб"><i data-ic="minus"></i></button><button class="btn btn-ghost" id="zoomIn" title="Зум +" aria-label="Увеличить масштаб"><i data-ic="plus"></i></button>
         <button class="btn btn-ghost" id="fitBtn" title="Вписать весь ролик"><i data-ic="fit"></i> Вписать</button>
         <button class="btn btn-primary" id="exportBtn">Экспорт в Premiere</button>
+        <button class="btn btn-secondary" id="exportStop" hidden><i data-ic="stop"></i> Остановить экспорт</button>
       </div>
       <div class="stats" id="tlStats"></div>
       <div class="pl">
@@ -376,11 +488,12 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
           <div class="transport">
             <button class="btn btn-secondary" id="toStart" title="Home"><i data-ic="toStart"></i></button>
             <button class="btn btn-secondary" id="prevCut" title="К предыдущей склейке"><i data-ic="prevCut"></i></button>
-            <button class="btn btn-primary" id="playBtn" title="Пробел"><i data-ic="play"></i> Play</button>
+            <button class="btn btn-primary" id="playBtn" title="Пробел"><i data-ic="play"></i> Пуск</button>
             <button class="btn btn-secondary" id="nextCut" title="К следующей склейке"><i data-ic="nextCut"></i></button>
             <div class="seg" id="qSeg" title="Качество превью, как в After Effects: ½ ⅓ ¼ играют лёгкие прокси вместо исходников (на экспорт не влияет)">
               <button data-q="1">Полное</button><button data-q="2">½</button><button data-q="3">⅓</button><button data-q="4">¼</button></div>
           </div>
+          <button class="btn btn-secondary" id="proxyStop" hidden title="Готовые прокси сохранятся. Чтобы продолжить, выбери качество ещё раз."><i data-ic="stop"></i> Остановить прокси <span id="proxyProgress"></span></button>
           <div class="vols" title="Громкость — и в превью, и в экспорте (Audio Levels в Premiere). Тяни число мышью или кликни и впиши">
             <span class="vol"><i data-ic="mic"></i> Озвучка <span class="hot" data-db="voice_db"></span></span>
             <span class="vol"><i data-ic="music"></i> Музыка <span class="hot" data-db="music_db"></span></span>
@@ -394,7 +507,6 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
       <div class="tl"><div class="tl-labels" id="tlLabels"></div><div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner"></div></div></div>
       <div class="keys" id="keysHint"></div>
       <div class="result" style="margin-top:16px" hidden></div>
-      <div class="log" hidden></div>
     </div>
   </section>
 
@@ -421,7 +533,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом <b>Screen</b>: чёрное становится прозрачным.</span></div>
     <h2 class="section-title">Пресеты<span class="seg" id="fxMode" style="margin-left:auto;margin-right:10px" title="Как раскладывать переходы по склейкам"><button data-mode="random">Случайно</button><button data-mode="order">По порядку</button></span><button class="btn btn-primary" data-act="import_preset" style="margin-left:0">＋ Импорт</button></h2>
     <p class="page-sub" id="fxModeHint" style="font-size:13px;margin:-4px 0 10px"></p>
-    <div class="db" style="--cols:28px minmax(0,1fr) minmax(0,1fr) 90px 170px 110px 40px">
+    <div class="db">
       <div class="db-head"><div></div><div><span class="col-ico">Aa</span>Пресет</div><div><span class="col-ico"><i data-ic="music"></i></span>Звук</div><div><span class="col-ico"><i data-ic="image"></i></span>Оверлей</div><div><span class="col-ico"><i data-ic="scissors"></i></span>Склейка</div><div><span class="col-ico"><i data-ic="volume"></i></span>Громкость</div><div></div></div>
       <div id="fxRows"></div>
     </div>
@@ -432,6 +544,15 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <section class="view page" id="view-settings" hidden>
     <h1 class="page-title">Настройки</h1>
     <p class="page-sub">Сохраняются сами.</p>
+    <div id="rollbackBox" hidden>
+      <h2 class="section-title">Версия программы</h2>
+      <div class="set-row">
+        <div class="set-text"><div class="set-label" id="currentVersion"></div>
+          <div class="set-desc" id="rollbackHint"></div></div>
+        <select id="rollbackVersion" aria-label="Версия для отката"></select>
+        <button class="btn btn-secondary" id="rollbackBtn"><i data-ic="undo"></i> Откатиться</button>
+      </div>
+    </div>
     <div id="settings"></div>
     <h2 class="section-title">Горячие клавиши<button class="btn btn-secondary" id="keysReset">Как в Premiere</button></h2>
     <p class="hint" style="margin:0 0 6px">＋ — добавить клавишу (нажми сочетание, Esc — отмена), × — убрать. Работают на вкладке «Таймлайн».</p>
@@ -442,6 +563,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 
 <script>
 const IC = {  // тонкие иконки в духе Lucide: красятся под тему через currentColor
+  ban: '<circle cx="12" cy="12" r="9"/><path d="m5.65 5.65 12.7 12.7"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
   clapper: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9M12.4 3.4l3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/>',
@@ -479,9 +601,409 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}
 document.querySelectorAll('[data-ic]').forEach(e => { e.outerHTML = ic(e.dataset.ic); });
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Переводим только интерфейс. Не трогаем пути, названия пресетов и содержимое проектов.
+const translations = new Map([
+  ["Яйцеслоп", "Yaitseslop", "Яйцеслоп"],
+  ["Готов", "Ready", "Готово"],
+  ["Стоки", "Stock footage", "Стокові відео"],
+  ["Исключения", "Exclusions", "Винятки"],
+  ["Сборка", "Build", "Збірка"],
+  ["Таймлайн", "Timeline", "Таймлайн"],
+  ["Музыка", "Music", "Музика"],
+  ["Переходы", "Transitions", "Переходи"],
+  ["Настройки", "Settings", "Налаштування"],
+  ["Язык интерфейса", "Interface language", "Мова інтерфейсу"],
+  ["Тема оформления", "Appearance", "Оформлення"],
+  ["Светлая", "Light", "Світла"],
+  ["Тёмная", "Dark", "Темна"],
+  ["Использовать оформление Windows", "Follow the Windows theme", "Використовувати тему Windows"],
+  ["Системная", "System", "Системна"],
+  ["По нотбуку раскладывает", "The script organizes files by", "Сценарій задає структуру папок"],
+  ["язык / глава / 1.mp4, 2.jpg…", "language / chapter / 1.mp4, 2.jpg…", "мова / розділ / 1.mp4, 2.jpg…"],
+  [": «Пошуковий запит» — сток с Pexels (у каждого языка свой вариант), «Файл» — копия из материалов. Уже скачанное при повторном запуске пропускается.", ". Each “Search query” requests a Pexels clip for each language. “File” copies a file from your assets folder. Existing downloads are skipped.", ". За кожним рядком «Пошуковий запит» програма шукає окреме відео з Pexels для кожної мови. Рядок «Файл» копіює файл із папки матеріалів. Уже завантажені відео пропускаються."],
+  ["Откуда и куда", "Source and destination", "Джерело й місце збереження"],
+  ["Нотбук", "Script file", "Файл сценарію"],
+  ["Выбрать файл", "Choose file", "Вибрати файл"],
+  ["Выбрать папку", "Choose folder", "Вибрати папку"],
+  ["Куда качать стоки", "Download folder", "Папка для завантаження"],
+  ["Параметры", "Options", "Параметри"],
+  ["Ключ Pexels", "Pexels API key", "API-ключ Pexels"],
+  ["pexels.com/api — хранится только в settings.json на этом компе", "Get a key at pexels.com/api. It stays in settings.json on this computer.", "Ключ можна отримати на pexels.com/api. Він зберігається у файлі settings.json лише на цьому комп’ютері."],
+  ["Количество языков", "Number of languages", "Кількість мов"],
+  ["Сколько вариантов ролика — у каждого свои стоки", "Each language gets its own selection of clips.", "Для кожної мови програма добирає окремі відео."],
+  ["Минимальная длина стока", "Minimum clip length", "Мінімальна тривалість відео"],
+  ["Короче берутся, только если длинных не хватило", "Shorter clips are used only if there aren’t enough long ones.", "Коротші відео беруться лише тоді, коли довших бракує."],
+  ["с", "s", "с"],
+  ["Качество стоков", "Download quality", "Якість відео"],
+  ["4K весит в разы больше и тормозит превью, а в Premiere всё равно ляжет в Full HD", "4K takes up more space and slows down previews. The Premiere sequence is Full HD.", "Відео 4K займає більше місця й уповільнює перегляд. Формат секвенції в Premiere — Full HD."],
+  ["до Full HD", "Up to Full HD", "До Full HD"],
+  ["до 720p", "Up to 720p", "До 720p"],
+  ["максимальное (4K)", "Highest available (4K)", "Найвища доступна (4K)"],
+  ["Изменить список", "Edit list", "Змінити список"],
+  ["Скачать стоки", "Download footage", "Завантажити відео"],
+  ["Стоп", "Stop", "Зупинити"],
+  ["Яйцеслоп пропускает эти видео при поиске на Pexels во всех проектах. Список пополняешь только ты. Уже скачанные файлы остаются на месте.", "Pexels searches skip these videos in every project. Only videos you add here are excluded. Existing downloads stay in place.", "Під час пошуку на Pexels програма пропускає ці відео в усіх проєктах. До списку потрапляє лише те, що ти додаєш вручну. Уже завантажені файли залишаються на місці."],
+  ["ID или ссылки на видео Pexels", "Pexels video IDs or links", "ID відео Pexels або посилання на них"],
+  ["Например, 856857 или https://www.pexels.com/video/856857/", "For example, 856857 or https://www.pexels.com/video/856857/", "Наприклад, 856857 або https://www.pexels.com/video/856857/"],
+  ["Добавить в список", "Add to list", "Додати до списку"],
+  ["Выбрать видео", "Choose videos", "Вибрати відео"],
+  ["Добавить папку", "Add folder", "Додати папку"],
+  ["Разделяй ID пробелами или переносами строк. По ID исключаются все разрешения. Если ID неизвестен, Яйцеслоп сравнит файлы после скачивания и пропустит точную копию.", "Separate IDs with spaces or line breaks. An ID excludes every resolution. When the ID is unknown, the app checks each download and skips exact copies.", "Розділяй ID пробілами або перенесеннями рядків. За ID виключаються всі роздільності. Якщо ID невідомий, програма порівняє файли після завантаження та пропустить точні копії."],
+  ["В списке", "Excluded videos", "У списку"],
+  ["Поиск по ID или имени", "Search by ID or filename", "Пошук за ID або назвою"],
+  ["Показать ещё", "Show more", "Показати ще"],
+  ["Стоки и фото из папок — на таймлайн под озвучку, с музыкой и переходами. На выходе XML для Premiere Pro.", "Build a timeline from footage and photos, match it to your voice-over, and add music and transitions. Export the edit as XML for Premiere Pro.", "Збери таймлайн із відео та фото під озвучення, додай музику й переходи. Експортуй монтаж у форматі XML для Premiere Pro."],
+  ["Выбери папку с языками", "Choose the folder containing your languages", "Вибери папку з мовами"],
+  ["Пример структуры папок —", "Example folder structure —", "Приклад структури папок —"],
+  ["язык / глава / 1.mp4, 2.jpg, 3.avif…", "language / chapter / 1.mp4, 2.jpg, 3.avif…", "мова / розділ / 1.mp4, 2.jpg, 3.avif…"],
+  ["Фото — JPG, JFIF, PNG, WebP, AVIF, BMP и TIFF.", "Photos can be JPG, JFIF, PNG, WebP, AVIF, BMP or TIFF.", "Формати фото — JPG, JFIF, PNG, WebP, AVIF, BMP і TIFF."],
+  ["Озвучку из отдельной папки (001.mp3, 002.mp3… по главам) подключишь кнопкой", "To attach a separate voice-over folder (001.mp3, 002.mp3… by chapter), click", "Щоб додати озвучення з окремої папки (001.mp3, 002.mp3… за розділами), натисни"],
+  ["в строке языка.", "in the language row.", "у рядку потрібної мови."],
+  ["Сменить", "Change", "Змінити"],
+  ["Язык", "Language", "Мова"],
+  ["Глав", "Chapters", "Розділи"],
+  ["Стоков", "Clips", "Відео"],
+  ["Фото", "Photos", "Фото"],
+  ["Озвучка", "Voice-over", "Озвучення"],
+  ["Что получится", "Timeline tracks", "Доріжки таймлайну"],
+  ["оверлеи переходов (если есть в пресете)", "transition overlays, if included in the preset", "відеонакладання переходів, якщо вони є в пресеті"],
+  ["фото с тенью и наездом по двум ключам", "photos with a shadow and a two-keyframe zoom", "фото з тінню та наближенням за двома ключовими кадрами"],
+  ["стоки под озвучку в Full HD и размытый тёмный фон для фото", "Full HD clips timed to the voice-over and dark, blurred photo backgrounds", "відео Full HD, синхронізовані з озвученням, і темне розмите тло для фото"],
+  ["озвучка", "voice-over", "озвучення"],
+  ["треки по порядку со вкладки «Музыка»", "tracks in the order shown under Music", "треки в порядку з вкладки «Музика»"],
+  ["звуки переходов на склейках", "transition sounds at edit points", "звуки переходів на стиках кліпів"],
+  ["Собрать таймлайн", "Build timeline", "Зібрати таймлайн"],
+  ["Открыть сохранённый монтаж", "Open saved edit", "Відкрити збережений монтаж"],
+  ["Таймлайна пока нет", "No timeline yet", "Таймлайн ще не створено"],
+  ["Выбери папку и нажми «Собрать таймлайн» на вкладке «Сборка»", "Choose a folder under Build, then click Build timeline.", "На вкладці «Збірка» вибери папку й натисни «Зібрати таймлайн»."],
+  ["К сборке", "Go to Build", "До збірки"],
+  ["Отменить", "Undo", "Скасувати"],
+  ["Заново расставить переходы на всех склейках этого языка (случайно или по порядку — см. «Переходы»)", "Reapply transitions at every cut for this language using the order set under Transitions.", "Заново розставити переходи на всіх стиках для цієї мови за правилами з вкладки «Переходи»."],
+  ["Зум −", "Zoom out", "Зменшити масштаб"],
+  ["Уменьшить масштаб", "Zoom out", "Зменшити масштаб"],
+  ["Зум +", "Zoom in", "Збільшити масштаб"],
+  ["Увеличить масштаб", "Zoom in", "Збільшити масштаб"],
+  ["Вписать весь ролик", "Fit the entire timeline in view", "Вмістити весь ролик у вікні"],
+  ["Вписать", "Fit", "Вмістити"],
+  ["Экспорт в Premiere", "Export to Premiere", "Експорт у Premiere"],
+  ["Остановить экспорт", "Stop export", "Зупинити експорт"],
+  ["нет кадра", "No frame", "Немає кадру"],
+  ["К предыдущей склейке", "Previous cut", "До попереднього стику"],
+  ["Пробел", "Space", "Пробіл"],
+  ["К следующей склейке", "Next cut", "До наступного стику"],
+  ["Качество превью, как в After Effects: ½ ⅓ ¼ играют лёгкие прокси вместо исходников (на экспорт не влияет)", "Preview resolution. Use ½, ⅓ or ¼ for lighter proxy files. Export quality stays the same.", "Якість перегляду. Обери ½, ⅓ або ¼ для полегшених проксі-файлів. На якість експорту це не впливає."],
+  ["Полное", "Full", "Повна"],
+  ["Громкость — и в превью, и в экспорте (Audio Levels в Premiere). Тяни число мышью или кликни и впиши", "Levels apply to the preview and Premiere export. Drag the value or click to enter a number.", "Гучність під час перегляду й після експорту в Premiere. Перетягни число або натисни, щоб ввести значення."],
+  ["Треки идут подложкой друг за другом в этом порядке, пока не закончится озвучка.", "Tracks play back to back in this order until the voice-over ends.", "Треки звучатимуть у цьому порядку один за одним до кінця озвучення."],
+  ["Выбери папку с музыкой", "Choose a music folder", "Вибери папку з музикою"],
+  ["Порядок", "Play order", "Порядок"],
+  ["Перемешать", "Shuffle", "Перемішати"],
+  ["Пресет = звук + (по желанию) видео-оверлей. На каждую склейку ставится пресет — случайно (один и тот же не два раза подряд) или по порядку списка ниже, — так, чтобы его", "Each preset contains sound and an optional video overlay. Presets are applied in sequence or at random, avoiding consecutive repeats. The", "Пресет містить звук і, за бажанням, відеонакладання. Пресети розставляються по черзі або випадково, без повторів поспіль. Обраний"],
+  ["кадр склейки", "cut frame", "кадр переходу"],
+  ["пришёлся ровно на смену стока.", "lines up with the start of the next clip.", "збігається з початком наступного кліпу."],
+  ["«Импорт» — выбери видео перехода (засветы, глитч на чёрном фоне — со звуком внутри или без), звук, или звук + видео вместе. Несколько файлов за раз — по пресету на каждый. Видео ложится поверх режимом", "Import a sound, a video overlay with or without audio, or one of each as a pair. Import multiple files to create separate presets. Overlays use the", "Імпортуй звук, відео переходу зі звуком чи без нього або пару з відео та звуку. Якщо вибереш кілька файлів, для кожного буде створено окремий пресет. Для відео використовується режим"],
+  [": чёрное становится прозрачным.", "blend mode, which makes black transparent.", ", у якому чорний колір стає прозорим."],
+  ["Пресеты", "Presets", "Пресети"],
+  ["Как раскладывать переходы по склейкам", "How to assign transitions to cuts", "Як розставляти переходи на стиках"],
+  ["Случайно", "Random", "Випадково"],
+  ["По порядку", "In order", "По черзі"],
+  ["＋ Импорт", "＋ Import", "＋ Імпорт"],
+  ["Пресет", "Preset", "Пресет"],
+  ["Звук", "Sound", "Звук"],
+  ["Оверлей", "Overlay", "Накладання"],
+  ["Склейка", "Cut", "Стик"],
+  ["Громкость", "Volume", "Гучність"],
+  ["Сохраняются сами.", "Changes are saved automatically.", "Зміни зберігаються автоматично."],
+  ["Версия программы", "App version", "Версія програми"],
+  ["Откат без интернета. Настройки, пресеты, исключения и проекты сохранятся.", "Roll back offline. Your settings, presets, exclusions and projects are preserved.", "Повернення до попередньої версії без інтернету. Налаштування, пресети, винятки й проєкти збережуться."],
+  ["Для отката нужна загрузка с GitHub. Настройки, пресеты, исключения и проекты сохранятся.", "Rollback requires a download from GitHub. Your settings, presets, exclusions and projects are preserved.", "Для відновлення версії потрібне завантаження з GitHub. Налаштування, пресети, винятки й проєкти збережуться."],
+  ["Версия для отката", "Version to restore", "Версія для відновлення"],
+  ["Откатиться", "Roll back", "Повернути версію"],
+  ["Горячие клавиши", "Keyboard shortcuts", "Клавіші швидкого доступу"],
+  ["Как в Premiere", "Premiere defaults", "Як у Premiere"],
+  ["＋ — добавить клавишу (нажми сочетание, Esc — отмена), × — убрать. Работают на вкладке «Таймлайн».", "Use ＋ to record a shortcut, Esc to cancel and × to remove it. Shortcuts work on the Timeline tab.", "Натисни ＋, щоб додати сполучення клавіш, Esc — щоб скасувати, × — щоб прибрати. Клавіші діють на вкладці «Таймлайн»."],
+  ["Кадров в секунду", "Frames per second", "Кадрів за секунду"],
+  ["Частота последовательности", "Sequence frame rate", "Частота кадрів секвенції"],
+  ["к/с", "fps", "к/с"],
+  ["Подготовить видео для Premiere", "Prepare clips for Premiere", "Підготувати відео для Premiere"],
+  ["Сохранить отдельные клипы 1920×1080 с нужной скоростью в _render/video. Края обрезаются по центру. Выключи для быстрого XML с оригиналами и настройкой скорости в Premiere.", "Save individual 1920×1080 clips at the required speed in _render/video. Each shot is cropped around the center to fill the frame. Turn this off for a faster XML export that uses the original footage and Premiere speed controls.", "Зберегти окремі кліпи 1920×1080 з потрібною швидкістю в _render/video. Пропорції зберігаються, а краї обрізаються навколо центру кадру. Вимкни для швидкого експорту XML з оригіналами й налаштуванням швидкості в Premiere."],
+  ["Длина фото", "Photo duration", "Тривалість показу фото"],
+  ["% от средней длины стока в главе: 85 — чуть короче стоков, 100 — так же, 0 — держать длину ниже", "Percentage of the average clip length in the chapter. Use 85 for slightly shorter photos, 100 for equal duration or 0 to use the setting below.", "Відсоток від середньої тривалості кліпу в розділі. 85 — трохи коротше, 100 — так само, 0 — використати значення нижче."],
+  ["Длина фото без стоков", "Default photo duration", "Стандартна тривалість показу фото"],
+  ["Если в главе одни фото (или длина фото выше = 0)", "Used for photo-only chapters or when the percentage above is zero.", "Для розділів лише з фото або коли відсоток вище дорівнює нулю."],
+  ["Фото в начале", "Initial photo scale", "Початковий масштаб фото"],
+  ["Размер на первом ключе наезда, % от кадра (100 — фото вписано целиком)", "Scale at the first keyframe. At 100%, the entire photo fits in the frame.", "Масштаб на першому ключовому кадрі. За 100% фото повністю вміщується в кадр."],
+  ["Фото в конце", "Final photo scale", "Кінцевий масштаб фото"],
+  ["На последнем ключе: 105 — чуть вылезает за кадр", "At 105%, the photo extends slightly beyond the frame at the last keyframe.", "За 105% на останньому ключовому кадрі фото трохи виходить за межі кадру."],
+  ["Тень", "Shadow opacity", "Непрозорість тіні"],
+  ["Непрозрачность тени под фото", "Opacity of the shadow behind the photo", "Непрозорість тіні під фото"],
+  ["Длина тени", "Shadow distance", "Зміщення тіні"],
+  ["Насколько тень сдвинута от фото", "Distance between the photo and its shadow", "Відстань між фото та його тінню"],
+  ["Угол тени", "Shadow angle", "Кут тіні"],
+  ["Куда падает: 0° — вправо, 90° — вниз, 180° — влево, 270° — вверх", "Direction of the shadow. 0° points right, 90° down, 180° left and 270° up.", "Напрямок тіні. 0° — праворуч, 90° — униз, 180° — ліворуч, 270° — угору."],
+  ["Размытие тени", "Shadow blur", "Розмиття тіні"],
+  ["0 — резкая", "Set to 0 for a sharp edge.", "0 — чіткий контур."],
+  ["Блюр фона", "Background blur", "Розмиття тла"],
+  ["Радиус размытия дубля под фото", "Blur radius for the background copy of the photo", "Радіус розмиття копії фото на тлі"],
+  ["Затемнение фона", "Background dimming", "Затемнення тла"],
+  ["Громкость озвучки", "Voice-over level", "Гучність озвучення"],
+  ["Тяни число мышью или кликни и впиши, как в Premiere", "Drag the value or click to type a number, just like in Premiere.", "Перетягни число або натисни й введи значення, як у Premiere."],
+  ["Громкость музыки", "Music level", "Гучність музики"],
+  ["Громкость звуков переходов", "Transition sound level", "Гучність звуків переходів"],
+  ["Затухание в конце", "Fade-out duration", "Тривалість згасання"],
+  ["Музыка уходит в ноль; последний сток гаснет, на фото — чёрный солид 0→100 %. 0 — без затухания", "Music fades to silence and the last clip fades to black. For photos, a black layer fades from 0% to 100% opacity. Set to 0 to disable.", "Музика стихає, а останній кліп плавно темніє. Поверх фото непрозорість чорного шару зростає від 0 до 100%. Вкажи 0, щоб вимкнути згасання."],
+  ["Своя очередь для каждого языка", "Vary the playlist by language", "Окрема черга треків для кожної мови"],
+  ["Язык 2 начинает со второго трека, язык 3 — с третьего… чтобы ролики не совпадали", "The second language starts with track 2, the third with track 3, and so on.", "Для другої мови музика починається з другого треку, для третьої — з третього й так далі."],
+  ["Играть назад (ещё раз — быстрее)", "Play backward (press again to speed up)", "Відтворити назад (повторне натискання пришвидшує)"],
+  ["Играть вперёд (ещё раз — быстрее)", "Play forward (press again to speed up)", "Відтворити вперед (повторне натискання пришвидшує)"],
+  ["Кадр назад", "Step back one frame", "На кадр назад"],
+  ["Кадр вперёд", "Step forward one frame", "На кадр уперед"],
+  ["5 кадров назад", "Step back five frames", "На 5 кадрів назад"],
+  ["5 кадров вперёд", "Step forward five frames", "На 5 кадрів уперед"],
+  ["В начало", "Go to start", "На початок"],
+  ["В конец", "Go to end", "У кінець"],
+  ["Переставить кадр влево", "Move clip left", "Перемістити кліп ліворуч"],
+  ["Переставить кадр вправо", "Move clip right", "Перемістити кліп праворуч"],
+  ["Удалить кадр", "Delete clip", "Видалити кліп"],
+  ["Склейку к плейхеду (Extend Edit)", "Extend edit to playhead", "Перемістити стик до курсора відтворення"],
+  ["Переход на склейку", "Apply transition at cut", "Додати перехід на стику"],
+  ["Вернуть", "Redo", "Повторити дію"],
+  ["Снять выделение", "Deselect", "Зняти виділення"],
+  ["Остановить прокси", "Stop proxies", "Зупинити проксі"],
+  ["Готовые прокси сохранятся. Чтобы продолжить, выбери качество ещё раз.", "Completed proxies are kept. Select the same quality again to resume.", "Готові проксі збережуться. Щоб продовжити, ще раз вибери ту саму якість."],
+  ["Установлена версия {0}", "Installed version {0}", "Встановлено версію {0}"],
+  ["весь язык", "full voice-over", "повне озвучення"],
+  ["глав", "chapters", "розділів"],
+  ["нет", "no", "немає"],
+  ["есть", "yes", "є"],
+  ["из видео", "embedded audio", "звук із відео"],
+  ["Отвязать папку озвучки", "Unlink voice-over folder", "Від’єднати папку з озвученням"],
+  ["Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой {0} в строке языка.", "This folder only contains audio. Choose the footage folder (language / chapter / 1.mp4…), then use {0} in the language row to link the voice-over.", "У цій папці лише аудіо. Вибери папку з відео (мова / розділ / 1.mp4…), а потім додай озвучення кнопкою {0} у рядку потрібної мови."],
+  ["Тут нет папок «язык / глава / 1.mp4…»", "No footage found. Check the folder structure (language / chapter / 1.mp4…).", "Відео не знайдено. Перевір структуру папок (мова / розділ / 1.mp4…)."],
+  ["В папке нет аудио", "No audio files in this folder", "У папці немає аудіофайлів"],
+  ["Тащи, чтобы поменять порядок", "Drag to reorder", "Перетягни, щоб змінити порядок"],
+  ["кадр {0} из {1}", "frame {0} of {1}", "кадр {0} із {1}"],
+  ["Своя громкость перехода — прибавляется к общей. Тяни мышью или кликни и впиши", "Adjust this preset’s volume relative to the transition level. Drag or click to enter a value.", "Поправка до загальної гучності переходів для цього пресета. Перетягни число або натисни, щоб ввести значення."],
+  ["Удалить", "Delete", "Видалити"],
+  ["Пока пусто — склейки будут без звуков", "No presets yet. Cuts will have no sound effects.", "Пресетів поки немає. На стиках не буде звукових ефектів."],
+  ["Собрать заново", "Rebuild", "Зібрати заново"],
+  ["Сначала выбери папку", "Choose a folder first", "Спочатку вибери папку"],
+  ["язык", "language", "мова"],
+  ["языка", "languages", "мови"],
+  ["языков", "languages", "мов"],
+  ["трек", "track", "трек"],
+  ["трека", "tracks", "треки"],
+  ["треков", "tracks", "треків"],
+  ["переход", "transition", "перехід"],
+  ["перехода", "transitions", "переходи"],
+  ["переходов", "transitions", "переходів"],
+  ["без музыки", "no music", "без музики"],
+  ["без переходов", "no transitions", "без переходів"],
+  ["без озвучки", "no voice-over", "без озвучення"],
+  ["не выбрана — тогда строки «Файл» пропустятся", "Optional. Without this folder, “File” lines will be skipped.", "Необов’язково. Без цієї папки рядки «Файл» будуть пропущені."],
+  ["не выбрана — сюда лягут папки языков 1, 2, 3…", "Choose where to save language folders 1, 2, 3…", "Вибери, де зберегти папки мов 1, 2, 3…"],
+  ["нотбук", "script file", "файл сценарію"],
+  ["папку для стоков", "download folder", "папку для відео"],
+  ["ключ Pexels", "Pexels API key", "API-ключ Pexels"],
+  ["Укажи {0}", "Required fields — {0}", "Вкажи {0}"],
+  ["Готово", "Done", "Готово"],
+  ["Остановлено", "Stopped", "Зупинено"],
+  ["Обработано глав — {0}. Скачано стоков — {1}, скопировано файлов — {2}.", "Chapters processed — {0}. Clips downloaded — {1}. Files copied — {2}.", "Опрацьовано розділів — {0}. Завантажено відео — {1}, скопійовано файлів — {2}."],
+  ["Уже было скачано — {0}.", "Previously downloaded — {0}.", "Завантажено раніше — {0}."],
+  ["Пропущено по списку — {0}.", "Excluded — {0}.", "Пропущено за списком — {0}."],
+  ["Без видео осталось {0}. Проверь журнал скачивания.", "Missing clips — {0}. Check the download log.", "Бракує відео — {0}. Переглянь журнал завантаження."],
+  ["Не нашлось в материалах — {0}. Проверь журнал.", "Missing files in the assets folder — {0}. Check the log.", "Не знайдено серед матеріалів — {0}. Переглянь журнал."],
+  ["Открыть в «Сборке»", "Open in Build", "Відкрити у «Збірці»"],
+  ["Открыть папку", "Open folder", "Відкрити папку"],
+  ["При поиске на Pexels учитывается весь список ({0}).", "All entries in the list ({0}) are excluded from Pexels searches.", "Під час пошуку на Pexels враховується весь список ({0})."],
+  ["Список пуст. Добавляй использованные видео вручную.", "The list is empty. Add used clips manually.", "Список порожній. Додавай використані відео вручну."],
+  ["{0} из {1}", "{0} of {1}", "{0} із {1}"],
+  ["Открыть на Pexels", "View on Pexels", "Відкрити на Pexels"],
+  ["Все разрешения", "All resolutions", "Усі роздільності"],
+  ["Точная копия", "Exact copy", "Точна копія"],
+  ["Убрать из исключений", "Remove from exclusions", "Прибрати з винятків"],
+  ["Разрешить", "Allow", "Дозволити"],
+  ["Совпадений нет", "No matches", "Збігів немає"],
+  ["Список пока пуст", "No videos excluded yet", "Список поки порожній"],
+  ["Проверяю видео · {0} из {1}", "Checking clips · {0} of {1}", "Перевіряю відео · {0} із {1}"],
+  ["Видео снова доступно для скачивания.", "This video can be downloaded again.", "Відео знову можна завантажувати."],
+  ["Добавлено {0}", "Added {0}", "Додано {0}"],
+  ["уже в списке {0}", "already listed {0}", "уже в списку {0}"],
+  ["проверь оставшиеся строки", "check the remaining entries", "перевір решту рядків"],
+  ["не удалось открыть {0}", "could not open {0}", "не вдалося відкрити {0}"],
+  ["Убрать", "Remove", "Прибрати"],
+  ["нажми сочетание…", "press a shortcut…", "натисни сполучення клавіш…"],
+  ["Добавить клавишу", "Add shortcut", "Додати сполучення клавіш"],
+  ["{0} снято с «{1}»", "Removed {0} from “{1}”", "Сполучення {0} більше не призначено дії «{1}»"],
+  ["Ошибка", "Error", "Помилка"],
+  ["Отменять нечего", "Nothing to undo", "Немає дій для скасування"],
+  ["Возвращать нечего", "Nothing to redo", "Немає дій для повторення"],
+  ["Это граница главы — тут начинается другая озвучка, её склейку не двигаем", "This cut starts a new chapter with a different voice-over and cannot be moved.", "Тут починається новий розділ з іншим озвученням. Цей стик не можна переміщати."],
+  ["Нет склейки, которую можно сдвинуть", "No movable cut here", "Тут немає стику, який можна перемістити"],
+  ["Сначала импортируй пресеты на вкладке «Переходы»", "Import presets under Transitions first", "Спершу імпортуй пресети на вкладці «Переходи»"],
+  ["В главе должен остаться хотя бы один кадр", "Keep at least one clip in each chapter", "У кожному розділі має залишитися хоча б один кліп"],
+  ["воспроизведение", "play", "відтворення"],
+  ["назад/стоп/вперёд", "reverse/stop/forward", "назад/стоп/уперед"],
+  ["кадр", "frame", "кадр"],
+  ["склейки", "cuts", "стики"],
+  ["переставить", "reorder", "перемістити"],
+  ["удалить", "delete", "видалити"],
+  ["склейку к плейхеду", "extend to playhead", "перемістити стик до курсора"],
+  ["отменить", "undo", "скасувати"],
+  ["зум, Alt/Ctrl+колесо — тоже · клавиши меняются в «Настройках»", "zoom, or scroll with Alt/Ctrl · customize shortcuts in Settings", "масштаб, також Alt/Ctrl + коліщатко · змінюй сполучення клавіш у «Налаштуваннях»"],
+  ["Тащи кадр — поменять порядок · тащи край кадра на VIDEO 1 или ромбик — сдвинуть склейку (двойной клик — авто-длина) · клик по линейке — перемотка", "Drag clips to reorder · drag a clip edge on VIDEO 1 or a diamond to move a cut (double-click for automatic duration) · click the ruler to seek", "Перетягни кліп, щоб змінити порядок · перетягни край кліпу на VIDEO 1 або ромбик, щоб пересунути стик (подвійне натискання відновлює автоматичну тривалість) · натисни на шкалу часу для переходу"],
+  ["клип", "clip", "кліп"],
+  ["клипа", "clips", "кліпи"],
+  ["клипов", "clips", "кліпів"],
+  ["склейка", "cut", "стик"],
+  ["склеек", "cuts", "стиків"],
+  ["Тащи — сдвинуть склейку · двойной клик — авто-длина", "Drag to move the cut · double-click for automatic duration", "Перетягни, щоб пересунути стик · двічі натисни для автоматичної тривалості"],
+  ["без перехода", "no transition", "без переходу"],
+  ["тащи — сдвинуть склейку", "drag to move the cut", "перетягни, щоб пересунути стик"],
+  ["граница главы", "chapter boundary", "межа розділу"],
+  ["блюр-фон", "blurred background", "розмите тло"],
+  ["удалён", "deleted", "видалено"],
+  ["Выбери кадр на VIDEO 1 или VIDEO 2 либо ромбик ✦ между кадрами", "Select a clip on VIDEO 1 or VIDEO 2, or a ✦ between clips", "Вибери кліп на VIDEO 1 чи VIDEO 2 або ромбик ✦ між кліпами"],
+  ["Склейка на {0}", "Cut at {0}", "Стик на {0}"],
+  ["перед «{0}»", "before “{0}”", "перед «{0}»"],
+  ["тащи ромбик или край кадра, чтобы сдвинуть", "drag the diamond or a clip edge to move", "перетягни ромбик або край кліпу, щоб пересунути стик"],
+  ["граница главы — не двигается", "fixed chapter boundary", "нерухома межа розділу"],
+  ["Двойной клик по склейке — то же самое", "You can also double-click the cut", "Також можна двічі натиснути на стик"],
+  ["Авто-длина", "Auto duration", "Автотривалість"],
+  ["Случайный", "Random", "Випадковий"],
+  ["сток · {0} с на таймлайне · скорость {1}%", "stock clip · {0} s on the timeline · speed {1}%", "стокове відео · {0} с на таймлайні · швидкість {1}%"],
+  ["фото · {0} с · блюр-фон + тень + наезд", "photo · {0} s · blurred background, shadow and zoom", "фото · {0} с · розмите тло, тінь і наближення"],
+  ["длина задана руками", "manual duration", "тривалість задано вручну"],
+  ["Переход", "Transition", "Перехід"],
+  ["По порядку: 1-я склейка — первый пресет, 2-я — второй… и по кругу. Тащи строки за ⠿, чтобы поменять порядок.", "Apply one preset per cut in the order shown, then repeat. Drag ⠿ to reorder the presets.", "На кожному стику використовуватиметься наступний пресет зі списку, а після останнього — знову перший. Перетягни рядок за ⠿, щоб змінити порядок."],
+  ["Случайно, но один и тот же переход два раза подряд не встанет. Порядок строк важен только для режима «По порядку».", "Pick a random preset at each cut, avoiding consecutive repeats. The list order matters only in “In order” mode.", "На кожному стику — випадковий перехід без повторів поспіль. Порядок у списку важливий лише в режимі «По черзі»."],
+  ["только звук", "audio only", "лише звук"],
+  ["Кадр склейки — «{0}»", "Cut frame for “{0}”", "Кадр стику для пресета «{0}»"],
+  ["Этот кадр перехода встанет ровно на смену стока. ← → — по кадру, Shift — по 10.", "This frame lines up with the cut between clips. Use ← → to step one frame, or hold Shift to step ten.", "Цей кадр переходу збігатиметься зі стиком кліпів. Клавіші ← → переміщують на один кадр, з Shift — на десять."],
+  ["Кадр", "Frame", "Кадр"],
+  ["из {0}", "of {0}", "із {0}"],
+  ["Проиграть", "Play", "Відтворити"],
+  ["Склейка здесь", "Set cut here", "Поставити стик тут"],
+  ["Закрыть", "Close", "Закрити"],
+  ["«{0}» — склейка на кадре {1}", "“{0}” cuts at frame {1}", "«{0}» — стик на кадрі {1}"],
+  ["Сейчас склейка на кадре {0}", "Current cut at frame {0}", "Зараз стик на кадрі {0}"],
+  ["Клавиши как в Premiere", "Premiere shortcuts restored", "Відновлено клавіші Premiere"],
+  ["Переходы расставлены по порядку", "Transitions applied in order", "Переходи розставлено по черзі"],
+  ["Переходы перемешаны — без повторов подряд", "Transitions shuffled without consecutive repeats", "Переходи перемішано без повторів поспіль"],
+  ["Не удалось создать прокси для части клипов. Они будут играть с оригиналов.", "Some proxies failed. Those clips will play from the original files.", "Для деяких кліпів не вдалося створити проксі. Вони відтворюватимуться з оригіналів."],
+  ["Прокси для превью готовы", "Preview proxies are ready", "Проксі для перегляду готові"],
+  ["Создание прокси остановлено. Готовые файлы сохранены.", "Proxy creation stopped. Completed files were kept.", "Створення проксі зупинено. Готові файли збережено."],
+  ["Назад", "Reverse", "Назад"],
+  ["Пауза", "Pause", "Пауза"],
+  ["Экспорт остановлен. Готовые клипы сохранены для следующего запуска.", "Export stopped. Completed clips were saved for the next export.", "Експорт зупинено. Готові кліпи збережено для наступного експорту."],
+  ["Файлов XML создано — {0}.", "XML files created — {0}.", "Створено XML-файлів — {0}."],
+  ["В Premiere выбери File → Import и открой XML. Для каждого языка появится отдельная секвенция.", "In Premiere, go to File → Import and select the XML. Each language opens in a separate sequence.", "У Premiere вибери File → Import і відкрий XML. Для кожної мови з’явиться окрема секвенція."],
+  ["6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина", "Import the six sample XML files one by one to see which feature causes the import to fail.", "Імпортуй шість тестових XML-файлів по черзі, щоб з’ясувати, через яку функцію не вдається імпорт."],
+  ["Premiere не открывает? Тестовые XML", "Import failed? Create test XML files", "Проблеми з імпортом? Створити тестові XML"],
+  ["Тестовые XML — в _premiere/проверка", "Test XML files saved in _premiere/проверка", "Тестові XML-файли збережено в _premiere/проверка"],
+  ["Удалить пресет «{0}»?", "Delete preset “{0}”?", "Видалити пресет «{0}»?"],
+  ["Собрать заново? Правки на таймлайне сбросятся.", "Rebuild the timeline? This will discard your timeline edits.", "Зібрати таймлайн заново? Усі правки на таймлайні буде скинуто."],
+  ["Собираю…", "Building…", "Збираю…"],
+  ["Экспорт…", "Exporting…", "Експортую…"],
+  ["Останавливаю…", "Stopping…", "Зупиняю…"],
+  ["Качаю стоки…", "Downloading…", "Завантажую відео…"],
+  ["Останавливаю загрузку…", "Stopping the download…", "Зупиняю завантаження…"],
+  ["Вернуться к версии {0}? Яйцеслоп перезапустится. Проекты, настройки, пресеты и список исключений сохранятся.", "Roll back to version {0}? Yaitseslop will restart. Your projects, settings, presets and exclusions will be kept.", "Повернутися до версії {0}? Яйцеслоп перезапуститься. Проєкти, налаштування, пресети й список винятків залишаться."],
+  ["Откат…", "Rolling back…", "Відновлюю версію…"],
+  ["Версия {0} установлена", "Version {0} installed", "Встановлено версію {0}"],
+  ["Перезапусти, чтобы она заработала", "Restart to use the new version", "Перезапусти програму, щоб зміни набули чинності"],
+  ["Перезапустить", "Restart", "Перезапустити"],
+  ["Есть версия {0}", "Version {0} available", "Доступна версія {0}"],
+  ["Обновить", "Update", "Оновити"],
+  ["Обновляю…", "Updating…", "Оновлюю…"],
+  ["Full HD · {0} из {1}", "Full HD · {0} of {1}", "Full HD · {0} із {1}"],
+  ["Клипов со скоростью вне 25–400% — {0}", "Clips outside the 25–400% speed range — {0}", "Кліпів зі швидкістю поза межами 25–400% — {0}"],
+  ["Материалы проекта", "Project assets", "Матеріали проєкту"],
+  ["Воспроизведение / пауза", "Play / pause", "Відтворити / призупинити"],
+  ["Чтобы применить к готовому монтажу, нажми «Переходы» на таймлайне", "Applies on the next build. On an existing timeline, click Transitions.", "Зміни діятимуть під час наступної збірки. На готовому таймлайні натисни «Переходи»."],
+  ["Выбери .txt или .md со строками «### Глава», «Пошуковий запит» и «Файл».", "Choose a .txt or .md file with “### Chapter”, “Search query” and “File” lines.", "Вибери файл .txt або .md з рядками «### Розділ», «Пошуковий запит» і «Файл»."],
+  ["Пуск", "Play", "Відтворити"],
+].map(([ru, en, uk]) => [ru, { en, uk }]));
+let uiLang = 'ru';
+function tx(ru, ...args) {
+  const format = translations.get(ru)?.[uiLang] ?? ru;
+  return args.length ? format.replace(/\{(\d+)\}/g, (_, i) => String(args[+i])) : format;
+}
+const fixedLabels = [];
+const labels = document.createTreeWalker($('.app'), NodeFilter.SHOW_TEXT);
+while (labels.nextNode()) {
+  const node = labels.currentNode, raw = node.nodeValue, key = raw.trim().replace(/\s+/g, ' ');
+  if (translations.has(key)) fixedLabels.push(() => { node.nodeValue = raw.replace(raw.trim(), () => tx(key)); });
+}
+for (const el of document.querySelectorAll('.app [title], .app [aria-label], .app [placeholder]')) {
+  for (const attr of ['title', 'aria-label', 'placeholder']) {
+    const key = el.getAttribute(attr);
+    if (translations.has(key)) fixedLabels.push(() => el.setAttribute(attr, tx(key)));
+  }
+}
+function selectPreference(btn, active) {
+  btn.classList.toggle('on', active);
+  btn.setAttribute('aria-pressed', String(active));
+}
+function applyTheme(mode) {
+  document.documentElement.dataset.theme = themeColor(mode);
+  document.querySelectorAll('[data-ui-theme]').forEach(b => selectPreference(b, b.dataset.uiTheme === mode));
+  try { localStorage.setItem('yaitseslop-theme', mode); } catch { }
+}
+function setThemeAnimated(mode, button) {
+  if (!S || mode === S.settings.theme) return;
+  S.settings.theme = mode;
+  api.set('theme', mode).catch(e => toast(e.message || String(e)));
+  const apply = () => applyTheme(S.settings.theme);
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      themeColor(mode) === document.documentElement.dataset.theme) return apply();
+  // Как в Яйцетаймере — круг расходится из центра выбранной кнопки до дальнего угла окна.
+  const rect = button.getBoundingClientRect();
+  const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const tr = document.startViewTransition(apply);
+  tr.ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+    { duration: 560, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' }
+  )).catch(apply);
+}
+systemDark.addEventListener('change', () => { if (S?.settings.theme === 'system') applyTheme('system'); });
+document.querySelectorAll('[data-ui-theme]').forEach(b => b.onclick = () => setThemeAnimated(b.dataset.uiTheme, b));
+
+function syncAppearance(config) {
+  applyTheme(config.theme || 'system');
+  const next = ['en', 'uk'].includes(config.language) ? config.language : 'ru';
+  if (uiLang !== next) {
+    uiLang = next;
+    document.documentElement.lang = uiLang;
+    document.title = tx('Яйцеслоп');
+    fixedLabels.forEach(refresh => refresh());
+    renderSettings();
+  }
+  document.querySelectorAll('[data-ui-lang]').forEach(b => selectPreference(b, b.dataset.uiLang === uiLang));
+}
+async function setLanguage(next) {
+  if (!S || next === uiLang) return;
+  try {
+    await api.set('language', next);
+    S.settings.language = next;
+    render(S);
+    if (LAY) drawTimeline();
+    if (CE) { const frameNumber = CE.f; openCut(CE.p.name); seekCut(frameNumber); }
+    drawPlayButton();
+    for (const [el, html] of resultViews) el.innerHTML = html();
+    exMessage('');
+    document.querySelectorAll('.toast').forEach(t => t.remove());
+    status(...currentStatus);
+    drawUpdate();
+  } catch (e) { toast(e.message || String(e)); }
+}
+document.querySelectorAll('[data-ui-lang]').forEach(b => b.onclick = () => setLanguage(b.dataset.uiLang));
+
 const SETTINGS = [
   ['Таймлайн'],
   ['fps', 'Кадров в секунду', 'Частота последовательности', 'к/с', 1],
+  ['premiere_fullhd', 'Подготовить видео для Premiere', 'Сохранить отдельные клипы 1920×1080 с нужной скоростью в _render/video. Края обрезаются по центру. Выключи для быстрого XML с оригиналами и настройкой скорости в Premiere.'],
   ['photo_pct', 'Длина фото', '% от средней длины стока в главе: 85 — чуть короче стоков, 100 — так же, 0 — держать длину ниже', '%', 5],
   ['photo_sec', 'Длина фото без стоков', 'Если в главе одни фото (или длина фото выше = 0)', 'с', .5],
   ['Фото'],
@@ -502,7 +1024,7 @@ const SETTINGS = [
 ];
 // горячие клавиши: по умолчанию как в Premiere Pro (Windows); свои — в настройках, хранятся в settings.keys
 const ACTIONS = [
-  ['play', 'Play / пауза', ['Space']],
+  ['play', 'Воспроизведение / пауза', ['Space']],
   ['shuttleR', 'Играть назад (ещё раз — быстрее)', ['J']], ['stop', 'Стоп', ['K']], ['shuttleF', 'Играть вперёд (ещё раз — быстрее)', ['L']],
   ['frameB', 'Кадр назад', ['Left']], ['frameF', 'Кадр вперёд', ['Right']],
   ['frameB5', '5 кадров назад', ['Shift+Left']], ['frameF5', '5 кадров вперёд', ['Shift+Right']],
@@ -522,7 +1044,7 @@ const PRETTY = { Left: '←', Right: '→', Up: '↑', Down: '↓', Space: 'Пр
 // по e.code, а не e.key — чтобы J/K/L работали и на русской раскладке
 const combo = e => ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key) ? null : [e.ctrlKey || e.metaKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '',
   e.shiftKey ? 'Shift' : '', CODES[e.code] || e.code.replace(/^(Key|Digit)/, '')].filter(Boolean).join('+');
-const pretty = c => c.split('+').map(k => PRETTY[k] || k).join(' + ');
+const pretty = c => c.split('+').map(k => tx(PRETTY[k] || k)).join(' + ');
 const binds = id => (S && S.settings.keys && S.settings.keys[id]) || ACTIONS.find(a => a[0] === id)[2];
 let S = null, api = null, REBIND = null;
 let MODEL = null, CUR = 0, LAY = null, PPS = 0, SEL = null, UNDO = [], REDO = [], THUMBS = {};
@@ -531,78 +1053,165 @@ const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padSt
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
 
 function go(v) {
+  if ($('#view-' + v).hidden) $('#views').scrollTop = 0;
   document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.go === v));
   document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'view-' + v);
   if (v !== 'timeline') pause();
   if (v === 'timeline' && MODEL) commit(false);  // настройки/музыка/пресеты могли поменяться
 }
-function status(t, s) { $('#wstatText').textContent = t; $('#wstat').dataset.s = s || ''; }
+let currentStatus = ['Готов', ''];
+function status(t, state = '', ...args) {
+  currentStatus = [t, state, ...args];
+  $('#wstatText').textContent = tx(t, ...args);
+  $('#wstat').dataset.s = state;
+}
 
 function render(st) {
   S = st;
+  syncAppearance(st.settings);
+  S.excluded ||= [];
+  renderExclusions();
+  const online = !st.rollbacks?.length && st.downloadable_rollback;
+  const versions = online ? [online] : st.rollbacks || [];
+  $('#rollbackHint').textContent = tx(online
+    ? 'Для отката нужна загрузка с GitHub. Настройки, пресеты, исключения и проекты сохранятся.'
+    : 'Откат без интернета. Настройки, пресеты, исключения и проекты сохранятся.');
+  $('#rollbackBox').hidden = !versions.length;
+  $('#currentVersion').textContent = tx('Установлена версия {0}', st.version);
+  $('#rollbackVersion').innerHTML = versions.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  if (MODEL && MODEL.root !== st.root) {
+    pause(); MODEL = LAY = SEL = null;
+    $('#tlBox').hidden = true; $('#tlEmpty').hidden = false; $('#bTl').textContent = '';
+    setQuality(S.settings.preview_q);
+  }
   if (st.model && !MODEL) setModel(st.model);
   $('#rootEmpty').hidden = !!st.root; $('#rootBox').hidden = !st.root;
   $('#rootPath').textContent = st.root;
   $('#langRows').innerHTML = st.langs.length ? st.langs.map(l => `<div class="db-row"><div class="name">${ic('globe')} ${esc(l.name)}</div>
     <div class="dim">${l.chapters}</div><div class="dim">${l.videos}</div><div class="dim">${l.photos}</div>
     <div style="display:flex;align-items:center;gap:6px" title="${esc(l.voice_dir || '')}">
-      ${l.voice ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${esc(l.voice)}</span>` : '<span class="tag red">нет</span>'}
-      <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">${ic('folder')} ${l.voice_dir ? esc(base(l.voice_dir)) : 'Озвучка'}</button>
-      ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="Отвязать папку озвучки">${ic('x')}</button>` : ''}</div></div>`).join('')
-    : `<div class="db-empty">${st.root_audio ? 'Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой ' + ic('folder') + ' в строке языка.'
-      : 'Тут нет папок «язык / глава / 1.mp4…»'}</div>`;
+      ${l.voice ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${l.voice === 'all' ? tx('весь язык') : esc(l.voice) + ' ' + tx('глав')}</span>` : `<span class="tag red">${tx('нет')}</span>`}
+      <button class="btn btn-ghost" style="height:26px;padding:0 8px" data-voice="${esc(l.path)}">${ic('folder')} ${l.voice_dir ? esc(base(l.voice_dir)) : tx('Озвучка')}</button>
+      ${l.voice_dir ? `<button class="icon-btn" data-unvoice="${esc(l.path)}" title="${esc(tx('Отвязать папку озвучки'))}">${ic('x')}</button>` : ''}</div></div>`).join('')
+    : `<div class="db-empty">${st.root_audio ? tx('Тут только аудио — похоже, это папка с озвучкой. Выбери папку со стоками (язык / глава / 1.mp4…), а озвучку подключи кнопкой {0} в строке языка.', ic('folder'))
+      : tx('Тут нет папок «язык / глава / 1.mp4…»')}</div>`;
   $('#musicEmpty').hidden = !!st.music_dir; $('#musicBox').hidden = !st.music_dir;
   $('#musicPath').textContent = st.music_dir;
   $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
-    || '<div class="db-empty">В папке нет аудио</div>';
-  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row fxr" draggable="true" data-fxname="${esc(p.name)}"><div class="grip" title="Тащи, чтобы поменять порядок">${ic('grip')}</div><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${esc(p.sound)}</div>
-    <div>${p.overlay ? '<span class="tag purple">есть</span>' : '<span class="tag gray">нет</span>'}</div>
-    <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">${ic('scissors')} кадр ${Math.round(p.cut * S.settings.fps)} из ${Math.max(1, Math.round(p.dur * S.settings.fps))}</button></div>
-    <div><span class="hot" data-fxdb="${esc(p.name)}" title="Своя громкость перехода — прибавляется к общей. Тяни мышью или кликни и впиши"></span></div>
-    <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="Удалить">${ic('x')}</button></div></div>`).join('')
-    || '<div class="db-empty">Пока пусто — склейки будут без звуков</div>';
+    || `<div class="db-empty">${tx('В папке нет аудио')}</div>`;
+  $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row fxr" draggable="true" data-fxname="${esc(p.name)}"><div class="grip" title="${esc(tx('Тащи, чтобы поменять порядок'))}">${ic('grip')}</div><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${p.embedded ? tx('из видео') : esc(p.sound)}</div>
+    <div>${p.overlay ? `<span class="tag purple">${tx('есть')}</span>` : `<span class="tag gray">${tx('нет')}</span>`}</div>
+    <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">${ic('scissors')} ${tx('кадр {0} из {1}', Math.round(p.cut * S.settings.fps), Math.max(1, Math.round(p.dur * S.settings.fps)))}</button></div>
+    <div><span class="hot" data-fxdb="${esc(p.name)}" title="${esc(tx('Своя громкость перехода — прибавляется к общей. Тяни мышью или кликни и впиши'))}"></span></div>
+    <div class="x"><button class="icon-btn" data-del="${esc(p.name)}" title="${esc(tx('Удалить'))}">${ic('x')}</button></div></div>`).join('')
+    || `<div class="db-empty">${tx('Пока пусто — склейки будут без звуков')}</div>`;
   drawHots(); drawFxMode();
   $('#bLangs').textContent = st.langs.length || ''; $('#bMusic').textContent = st.music.length || ''; $('#bFx').textContent = st.presets.length || '';
   const noVoice = st.langs.filter(l => !l.voice).length;
-  $('#buildBtn').disabled = !st.langs.length;
-  $('#buildBtn').textContent = MODEL ? 'Собрать заново' : 'Собрать таймлайн';
+  $('#buildBtn').disabled = jobBusy || !st.langs.length;
+  $('#buildBtn').textContent = MODEL ? tx('Собрать заново') : tx('Собрать таймлайн');
   $('#openTlBtn').hidden = !MODEL;
-  $('#buildHint').textContent = !st.langs.length ? 'Сначала выбери папку' : [
-    num(st.langs.length, 'язык', 'языка', 'языков'), st.music.length ? num(st.music.length, 'трек', 'трека', 'треков') : 'без музыки',
-    st.presets.length ? num(st.presets.length, 'переход', 'перехода', 'переходов') : 'без переходов', noVoice ? `⚠ без озвучки: ${noVoice}` : ''].filter(Boolean).join(' · ');
+  $('#buildHint').textContent = !st.langs.length ? tx('Сначала выбери папку') : [
+    num(st.langs.length, 'язык', 'языка', 'языков'), st.music.length ? num(st.music.length, 'трек', 'трека', 'треков') : tx('без музыки'),
+    st.presets.length ? num(st.presets.length, 'переход', 'перехода', 'переходов') : tx('без переходов'), noVoice ? `⚠ ${tx('без озвучки')} · ${noVoice}` : ''].filter(Boolean).join(' · ');
   if (!$('#settings').children.length) renderSettings();
   renderStock();
 }
 function renderStock() {
   const k = S.stock, path = (p, hint) => p ? esc(p) : `<span style="color:var(--text-3)">${hint}</span>`;
-  $('#stStory').innerHTML = path(k.stock_story, 'не выбран — .txt со строками «Глава…», «Пошуковий запит: …», «Файл: …»');
-  $('#stMaterials').innerHTML = path(k.stock_materials, 'не выбрана — тогда строки «Файл» пропустятся');
-  $('#stOut').innerHTML = path(k.stock_out, 'не выбрана — сюда лягут папки языков 1, 2, 3…');
+  $('#stStory').innerHTML = path(k.stock_story, tx('Выбери .txt или .md со строками «### Глава», «Пошуковий запит» и «Файл».'));
+  $('#stMaterials').innerHTML = path(k.stock_materials, tx('не выбрана — тогда строки «Файл» пропустятся'));
+  $('#stOut').innerHTML = path(k.stock_out, tx('не выбрана — сюда лягут папки языков 1, 2, 3…'));
   document.querySelectorAll('[data-st]').forEach(i => { if (document.activeElement !== i) i.value = k[i.dataset.st]; });
-  const miss = [!k.stock_story && 'нотбук', !k.stock_out && 'папку для стоков', !k.pexels_key && 'ключ Pexels'].filter(Boolean);
-  $('#stockHint').textContent = miss.length ? 'Укажи ' + miss.join(', ') : `${num(k.stock_langs, 'язык', 'языка', 'языков')} → ${base(k.stock_out)}`;
+  const miss = [!k.stock_story && tx('нотбук'), !k.stock_out && tx('папку для стоков'), !k.pexels_key && tx('ключ Pexels')].filter(Boolean);
+  $('#stockHint').textContent = miss.length ? tx('Укажи {0}', miss.join(', ')) : `${num(k.stock_langs, 'язык', 'языка', 'языков')} → ${base(k.stock_out)}`;
   $('#bStock').textContent = k.stock_out ? '✓' : '';
 }
 function onStocks(r) {
   busy(false); $('#stockStop').hidden = true;
-  showResult(`<div class="callout"><span class="emoji">${ic('check')}</span><div><b>Готово: ${r.chapters} глав, скачано стоков ${r.stocks}, файлов из материалов ${r.files}.</b>
-    ${r.skipped ? `Уже было скачано: ${r.skipped}. ` : ''}${r.missing ? `<br>⚠ Не нашлось в материалах: ${r.missing} — см. лог.` : ''}<br>
-    <button class="btn btn-primary" style="margin-top:10px" data-useroot="${esc(r.dir)}">Открыть в «Сборке»</button>
-    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button></div></div>`);
+  showResult(() => `<div class="callout"><span class="emoji">${ic('check')}</span><div><b>${tx(r.cancelled ? 'Остановлено' : 'Готово')} · ${tx('Обработано глав — {0}. Скачано стоков — {1}, скопировано файлов — {2}.', r.chapters, r.stocks, r.files)}</b>
+    ${r.skipped ? tx('Уже было скачано — {0}.', r.skipped) : ''} ${r.excluded ? tx('Пропущено по списку — {0}.', r.excluded) : ''}
+    ${r.unfilled ? '<br>' + tx('Без видео осталось {0}. Проверь журнал скачивания.', r.unfilled) : ''}
+    ${r.missing ? '<br>⚠ ' + tx('Не нашлось в материалах — {0}. Проверь журнал.', r.missing) : ''}<br>
+    <button class="btn btn-primary" style="margin-top:10px" data-useroot="${esc(r.dir)}">${tx('Открыть в «Сборке»')}</button>
+    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">${tx('Открыть папку')}</button></div></div>`);
 }
 
+// Ручной список общий для всех проектов. Удаление записи лишь разрешает повторное скачивание.
+let exLimit = 60, exBusy = false;
+function renderExclusions() {
+  const all = S.excluded, q = $('#exFilter').value.trim().toLowerCase();
+  const matches = q ? all.filter(r => (r.key + ' ' + r.label).toLowerCase().includes(q)) : all;
+  $('#bExcluded').textContent = all.length || '';
+  $('#stExcluded').textContent = all.length ? tx('При поиске на Pexels учитывается весь список ({0}).', all.length) : tx('Список пуст. Добавляй использованные видео вручную.');
+  $('#exCount').textContent = q ? `· ${tx('{0} из {1}', matches.length, all.length)}` : `· ${all.length}`;
+  $('#exRows').innerHTML = matches.slice(0, exLimit).map(r => {
+    const [type, value] = r.key.split(':'), byId = type === 'id';
+    const title = byId ? `<button class="ex-link" data-open="https://www.pexels.com/video/${esc(value)}/" title="${esc(tx('Открыть на Pexels'))}">ID ${esc(value)}</button>` : esc(base(r.label));
+    const detail = r.label || 'Pexels';
+    return `<div class="ex-row"><div style="min-width:0"><div class="subject">${title}</div>
+      <div class="source" title="${esc(detail)}">${esc(detail.split(/[\\/]/).slice(-4).join(' / '))}</div></div>
+      <span class="tag ${byId ? 'blue' : 'gray'}">${byId ? tx('Все разрешения') : tx('Точная копия')}</span>
+      <button class="btn btn-ghost" data-allow="${esc(r.key)}" title="${esc(tx('Убрать из исключений'))}">${tx('Разрешить')}</button></div>`;
+  }).join('') || `<div class="db-empty">${q ? tx('Совпадений нет') : tx('Список пока пуст')}</div>`;
+  $('#exMore').hidden = matches.length <= exLimit;
+  toggleExclusionControls();
+}
+function toggleExclusionControls() {
+  $('#exTokens').disabled = exBusy;
+  $('#exAdd').disabled = exBusy || !$('#exTokens').value.trim();
+  document.querySelectorAll('#exFiles, #exFolder, [data-allow]').forEach(el => el.disabled = exBusy);
+  $('#rollbackBtn').disabled = exBusy || $('#exportBtn').disabled;
+}
+function exMessage(text, error = false) {
+  $('#exNote').textContent = text; $('#exNote').classList.toggle('error', error);
+}
+function onExclusionProgress(i, n) { exMessage(tx('Проверяю видео · {0} из {1}', i, n)); }
+async function changeExclusions(action, key) {
+  if (exBusy) return;
+  exBusy = true; toggleExclusionControls(); exMessage('');
+  try {
+    if (action === 'remove') {
+      S.excluded = await api.exclude_remove(key);
+      exMessage(tx('Видео снова доступно для скачивания.'));
+    } else {
+      const r = action === 'text' ? await api.exclude_text($('#exTokens').value) : await api.exclude_pick(action === 'folder');
+      if (!r) return;
+      S.excluded = r.items;
+      if (action === 'text') $('#exTokens').value = r.invalid.join('\n');
+      const parts = [tx('Добавлено {0}', r.added)];
+      if (r.duplicates) parts.push(tx('уже в списке {0}', r.duplicates));
+      if (r.invalid.length) parts.push(action === 'text' ? tx('проверь оставшиеся строки') : tx('не удалось открыть {0}', r.invalid.length));
+      exMessage(parts.join(' · '), r.invalid.length > 0);
+      exLimit = 60; $('#exFilter').value = '';
+    }
+    renderExclusions();
+  } catch (e) { exMessage(e.message || String(e), true); }
+  finally { exBusy = false; toggleExclusionControls(); }
+}
+$('#exTokens').oninput = toggleExclusionControls;
+$('#exTokens').onkeydown = e => {
+  if (e.key === 'Enter' && e.ctrlKey && !$('#exAdd').disabled) { e.preventDefault(); changeExclusions('text'); }
+};
+$('#exAdd').onclick = () => changeExclusions('text');
+$('#exFiles').onclick = () => changeExclusions('files');
+$('#exFolder').onclick = () => changeExclusions('folder');
+$('#exFilter').oninput = () => { exLimit = 60; renderExclusions(); };
+$('#exMore').onclick = () => { exLimit += 60; renderExclusions(); };
+$('#exRows').onclick = e => { const b = e.target.closest('[data-allow]'); if (b) changeExclusions('remove', b.dataset.allow); };
+
 function renderSettings() {
-  $('#settings').innerHTML = SETTINGS.map(([k, label, desc, unit, step]) => !label ? `<h2 class="section-title">${k}</h2>`
-    : `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div>${desc ? `<div class="set-desc">${desc}</div>` : ''}</div>
-      ${unit === 'dB' ? `<span class="hot" data-db="${k}"></span>` : unit === undefined ? `<div class="switch${S.settings[k] ? ' on' : ''}" data-sw="${k}"></div>`
-        : `<label class="num"><input type="number" step="${step}" min="0" data-k="${k}" value="${S.settings[k]}"><span style="width:24px">${unit}</span></label>`}</div>`).join('');
+  $('#settings').innerHTML = SETTINGS.map(([k, label, desc, unit, step]) => !label ? `<h2 class="section-title">${tx(k)}</h2>`
+    : `<div class="set-row"><div class="set-text"><div class="set-label">${tx(label)}</div>${desc ? `<div class="set-desc">${tx(desc)}</div>` : ''}</div>
+      ${unit === 'dB' ? `<span class="hot" data-db="${k}"></span>` : unit === undefined ? `<button class="switch${S.settings[k] ? ' on' : ''}" role="switch" aria-label="${esc(tx(label))}" aria-checked="${!!S.settings[k]}" data-sw="${k}"></button>`
+        : `<label class="num"><input type="number" step="${step}" min="0" data-k="${k}" value="${S.settings[k]}"><span style="width:24px">${tx(unit)}</span></label>`}</div>`).join('');
   renderKeys();
   drawHots();
 }
 function renderKeys() {
-  $('#keysBox').innerHTML = ACTIONS.map(([id, label]) => `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div></div>
-    <div class="kb">${binds(id).map((c, i) => `<kbd>${esc(pretty(c))}<span data-unbind="${id}" data-i="${i}" title="Убрать">×</span></kbd>`).join('')}
-    ${REBIND === id ? '<span class="wait">нажми сочетание…</span>' : `<button class="icon-btn" data-bind="${id}" title="Добавить клавишу">＋</button>`}</div></div>`).join('');
+  $('#keysBox').innerHTML = ACTIONS.map(([id, label]) => `<div class="set-row"><div class="set-text"><div class="set-label">${tx(label)}</div></div>
+    <div class="kb">${binds(id).map((c, i) => `<kbd>${esc(pretty(c))}<span data-unbind="${id}" data-i="${i}" title="${esc(tx('Убрать'))}">×</span></kbd>`).join('')}
+    ${REBIND === id ? `<span class="wait">${tx('нажми сочетание…')}</span>` : `<button class="icon-btn" data-bind="${id}" title="${esc(tx('Добавить клавишу'))}">＋</button>`}</div></div>`).join('');
 }
 function saveKeys(edit) {  // edit(map) правит полную раскладку {действие: [сочетания]}
   const m = Object.fromEntries(ACTIONS.map(([id]) => [id, [...binds(id)]]));
@@ -620,33 +1229,43 @@ document.addEventListener('keydown', e => {  // перехват сочетан�
   REBIND = null;
   const was = ACTIONS.find(([a]) => a !== id && binds(a).includes(c));
   saveKeys(m => { for (const a in m) m[a] = m[a].filter(x => x !== c); m[id].push(c); });
-  if (was) toast(`${pretty(c)} снято с «${was[1]}»`);
+  if (was) toast(tx('{0} снято с «{1}»', pretty(c), tx(was[1])));
 }, true);
 
 // ---------------------------------------------------------------- модель и правки
 async function setModel(m) {
-  pause(); MODEL = m; CUR = 0; SEL = null; UNDO = []; REDO = []; PPS = 0; PH = 0;
+  pause(); MODEL = m; LAY = null; CUR = 0; SEL = null; UNDO = []; REDO = []; PPS = 0; PH = 0;
   $('#tlEmpty').hidden = true; $('#tlBox').hidden = false;
   $('#bTl').textContent = '●';
   const paths = [...new Set(m.langs.flatMap(l => l.blocks.flatMap(b => b.shots.map(s => s.path))))];
+  Object.values(THUMBS).forEach(url => URL.revokeObjectURL(url));
   THUMBS = {};
-  await commit(false);
-  // blob: вместо data: — иначе каждая перерисовка (зум!) заново парсит мегабайты base64 в style
-  for (const [p, d] of Object.entries(await api.thumbs(paths)))
-    THUMBS[p] = await fetch(d).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => d);
-  drawTimeline();
   setQuality(S.settings.preview_q);
+  await commit(false);
+  if (MODEL !== m || !LAY) return;
+  // blob: вместо data: — иначе каждая перерисовка (зум!) заново парсит мегабайты base64 в style
+  for (const [p, d] of Object.entries(await api.thumbs(paths))) {
+    if (MODEL !== m) return;
+    THUMBS[p] = await fetch(d).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => d);
+  }
+  if (MODEL === m) drawTimeline();
 }
 const lang = () => MODEL.langs[CUR];
 const shot = sel => lang().blocks[sel.bi].shots[sel.si];
 
+let editRequest = 0;
 async function commit(undoable = true, prev = null) {
+  const request = ++editRequest, model = MODEL;
   if (undoable) UNDO.push(prev);
   try {
-    LAY = await api.edit(MODEL, CUR);
+    const layout = await api.edit(model, CUR);
+    if (request !== editRequest || model !== MODEL) return;
+    LAY = layout;
   } catch (e) {
-    toast('Ошибка: ' + (e.message || e));
-    if (undoable) { MODEL = JSON.parse(UNDO.pop()); LAY = await api.edit(MODEL, CUR); }
+    if (request !== editRequest || model !== MODEL) return;
+    toast(tx('Ошибка') + ' · ' + (e.message || e));
+    if (undoable) { MODEL = JSON.parse(UNDO.pop()); return commit(false); }
+    return;
   }
   if (!PPS) fitZoom();
   sfxPreload();
@@ -659,12 +1278,12 @@ function change(fn) {  // любая правка: снимок для Ctrl+Z �
   commit(true, prev);
 }
 function undo() {
-  if (!UNDO.length) return toast('Отменять нечего');
+  if (!UNDO.length) return toast(tx('Отменять нечего'));
   REDO.push(JSON.stringify(MODEL));
   MODEL = JSON.parse(UNDO.pop()); SEL = null; commit(false);
 }
 function redo() {
-  if (!REDO.length) return toast('Возвращать нечего');
+  if (!REDO.length) return toast(tx('Возвращать нечего'));
   UNDO.push(JSON.stringify(MODEL));
   MODEL = JSON.parse(REDO.pop()); SEL = null; commit(false);
 }
@@ -678,7 +1297,7 @@ function trimInfo(ci) {
 }
 function rollCut(ci, t) {
   const T = trimInfo(ci);
-  if (!T) return toast('Это граница главы — тут начинается другая озвучка, её склейку не двигаем');
+  if (!T) return toast(tx('Это граница главы — тут начинается другая озвучка, её склейку не двигаем'));
   t = Math.round(Math.min(T.hi, Math.max(T.lo, t)));
   if (t === T.c.t) return;
   change(() => {
@@ -700,30 +1319,32 @@ const nearCut = () => {  // выбранная склейка или ближа�
 };
 function extendEdit() {
   const ci = SEL && SEL.cut ? nearCut() : LAY.cuts.reduce((b, c, i) => trimInfo(i) && (b < 0 || Math.abs(c.t - PH) < Math.abs(LAY.cuts[b].t - PH)) ? i : b, -1);
-  if (ci < 0) return toast('Нет склейки, которую можно сдвинуть');
+  if (ci < 0) return toast(tx('Нет склейки, которую можно сдвинуть'));
   rollCut(ci, PH);
 }
 function fxAtCut() {
-  if (!S.presets.length) return toast('Сначала импортируй пресеты на вкладке «Переходы»');
+  if (!S.presets.length) return toast(tx('Сначала импортируй пресеты на вкладке «Переходы»'));
   const c = LAY.cuts[nearCut()]; if (!c) return;
   change(() => { lang().blocks[c.bi].shots[c.si].fx = randomFx({ bi: c.bi, si: c.si }); SEL = { bi: c.bi, si: c.si, cut: true }; });
 }
 function removeShot(sel) {
   change(() => {
     const b = lang().blocks[sel.bi];
-    if (b.shots.length < 2) { toast('В главе должен остаться хотя бы один кадр'); return false; }
+    if (b.shots.length < 2) { toast(tx('В главе должен остаться хотя бы один кадр')); return false; }
     b.shots.splice(sel.si, 1); SEL = null;
   });
 }
 function num(n, one, few, many) {  // 1 язык, 3 языка, 5 языков
   const a = Math.abs(n) % 100, b = a % 10;
-  return `${n} ${a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many}`;
+  const form = uiLang === 'en' ? (n === 1 ? one : many)
+    : a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many;
+  return `${n} ${tx(form)}`;
 }
 
 function moveShot(sel, k) {  // k — позиция в общем списке кадров языка (без самого кадра)
   change(() => {
     const blocks = lang().blocks, src = blocks[sel.bi];
-    if (src.shots.length < 2 && blocks.length > 1) { toast('В главе должен остаться хотя бы один кадр'); return false; }
+    if (src.shots.length < 2 && blocks.length > 1) { toast(tx('В главе должен остаться хотя бы один кадр')); return false; }
     const [sh] = src.shots.splice(sel.si, 1);
     for (let bi = 0; bi < blocks.length; bi++) {
       const n = blocks[bi].shots.length;
@@ -784,19 +1405,26 @@ function rows() {
 }
 function keysHint() {
   const k = id => binds(id).slice(0, 1).map(c => `<kbd>${esc(pretty(c))}</kbd>`).join('') || '—';
-  $('#keysHint').innerHTML = `${k('play')} play · ${k('shuttleR')}${k('stop')}${k('shuttleF')} назад/стоп/вперёд · ${k('frameB')}${k('frameF')} кадр ·
-    ${k('prevEdit')}${k('nextEdit')} склейки · ${k('nudgeL')}${k('nudgeR')} переставить · ${k('del')} удалить · ${k('extend')} склейку к плейхеду ·
-    ${k('undo')} отменить · ${k('zoomIn')}${k('zoomOut')}${k('fit')} зум, Alt/Ctrl+колесо — тоже · клавиши меняются в «Настройках»<br>
-    Тащи кадр — поменять порядок · тащи край кадра на V1 или ромбик — сдвинуть склейку (двойной клик — авто-длина) · клик по линейке — перемотка`;
+  const groups = [
+    [k('play'), 'воспроизведение'], [k('shuttleR') + k('stop') + k('shuttleF'), 'назад/стоп/вперёд'],
+    [k('frameB') + k('frameF'), 'кадр'], [k('prevEdit') + k('nextEdit'), 'склейки'],
+    [k('nudgeL') + k('nudgeR'), 'переставить'], [k('del'), 'удалить'], [k('extend'), 'склейку к плейхеду'],
+    [k('undo'), 'отменить'], [k('zoomIn') + k('zoomOut') + k('fit'), 'зум, Alt/Ctrl+колесо — тоже · клавиши меняются в «Настройках»'],
+  ];
+  $('#keysHint').innerHTML = groups.map(([keys, label]) => keys + ' ' + tx(label)).join(' · ') + '<br>' +
+    tx('Тащи кадр — поменять порядок · тащи край кадра на VIDEO 1 или ромбик — сдвинуть склейку (двойной клик — авто-длина) · клик по линейке — перемотка');
 }
 function drawTimeline() {
   if (!LAY || !MODEL) return;
-  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">${/^\d+$/.test(l.name) ? 'Язык ' : ''}${esc(l.name)}</button>`).join('');
+  $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">${/^\d+$/.test(l.name) ? tx('Язык') + ' ' : ''}${esc(l.name)}</button>`).join('');
   const sec = LAY.total / LAY.fps, x = f => f / LAY.fps * PPS, W = Math.ceil(x(LAY.total)) + 36;
   const bad = LAY.tracks.V1.filter(i => i.speed && (i.speed > 400 || i.speed < 25)).length;
-  $('#tlStats').innerHTML = `${fmt(sec)} · ${LAY.tracks.V1.length} кадров · ${LAY.cuts.length} склеек · ` +
-    `${LAY.cuts.filter(c => c.fx).length} с переходом` + (bad ? ` · <span class="tag red">⚠ ${bad} стоков со скоростью за 25–400 %</span>` : '') +
-    (LAY.tracks.A1.length ? '' : ' · <span class="tag yellow">без озвучки</span>');
+  $('#tlStats').innerHTML = [fmt(sec), num(LAY.tracks.V1.length, 'клип', 'клипа', 'клипов'),
+    num(LAY.cuts.length, 'склейка', 'склейки', 'склеек'),
+    num(LAY.cuts.filter(c => c.fx).length, 'переход', 'перехода', 'переходов'),
+    bad && `<span class="tag red">⚠ ${tx('Клипов со скоростью вне 25–400% — {0}', bad)}</span>`,
+    !LAY.tracks.A1.length && `<span class="tag yellow">${tx('без озвучки')}</span>`
+  ].filter(Boolean).join(' · ');
   const R = rows();
   $('#tlLabels').innerHTML = `<div style="height:28px"></div>` + R.map(r => `<div style="height:${r.h + 1}px">${r.id === 'FX' ? '✦' : r.name || r.id}</div>`).join('');
   const step = [.2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find(s => s * PPS >= 70) || 600;
@@ -808,15 +1436,15 @@ function drawTimeline() {
   for (const r of R) {
     html += `<div class="row" data-row="${r.id}" style="height:${r.h + 1}px;width:${W}px">`;
     if (r.trims) LAY.cuts.forEach((c, i) => { if (rollable[i]) html += `<div class="trim" style="left:${x(c.t)}px" data-cut="${i}" data-trim="1"
-      title="Тащи — сдвинуть склейку · двойной клик — авто-длина"></div>`; });
+      title="${esc(tx('Тащи — сдвинуть склейку · двойной клик — авто-длина'))}"></div>`; });
     if (r.cuts) {
       LAY.cuts.forEach((c, i) => html += `<div class="cut${c.fx ? '' : ' none'}${rollable[i] ? ' roll' : ''}${SEL && SEL.cut && SEL.bi === c.bi && SEL.si === c.si ? ' sel' : ''}"
-        style="left:${x(c.t)}px" data-cut="${i}" title="${esc(c.fx || 'без перехода')}${rollable[i] ? ' · тащи — сдвинуть склейку' : ' · граница главы'}"></div>`);
+        style="left:${x(c.t)}px" data-cut="${i}" title="${esc(c.fx || tx('без перехода'))} · ${tx(rollable[i] ? 'тащи — сдвинуть склейку' : 'граница главы')}"></div>`);
     } else for (const it of r.items) {
       const isShot = it.bi !== undefined, sel = isShot && SEL && !SEL.cut && SEL.bi === it.bi && SEL.si === it.si;
       const th = isShot && THUMBS[it.path] ? `background-image:url(${THUMBS[it.path]});` : '';
       const sp = it.speed ? `<span class="sp${it.speed > 400 || it.speed < 25 ? ' bad' : ''}">${Math.round(it.speed)}%</span>` : '';
-      const name = it.kind === 'top' ? base(it.path) : it.kind === 'photo' ? 'блюр-фон' : base(it.path);
+      const name = it.kind === 'top' ? base(it.path) : it.kind === 'photo' ? tx('блюр-фон') : base(it.path);
       html += `<div class="clip k-${it.kind}${isShot ? ' shot' : ''}${sel ? ' sel' : ''}" style="left:${x(it.s)}px;width:${Math.max(2, x(it.e - it.s) - 1)}px;${th}"
         ${isShot ? `data-bi="${it.bi}" data-si="${it.si}"` : ''} title="${esc(base(it.path))}"><span class="cn">${it.kind === 'top' ? ic('image') + ' ' : ''}${esc(name)}</span>${sp}</div>`;
     }
@@ -832,31 +1460,31 @@ function drawTimeline() {
   if (!PLAY) frame(false);
 }
 function fxSelect(cur) {
-  return `<select id="fxSel"><option value="">— без перехода —</option>${S.presets.map(p =>
+  return `<select id="fxSel"><option value="">— ${tx('без перехода')} —</option>${S.presets.map(p =>
     `<option${p.name === cur ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
-    ${cur && !S.presets.some(p => p.name === cur) ? `<option selected value="${esc(cur)}">${esc(cur)} (удалён)</option>` : ''}</select>`;
+    ${cur && !S.presets.some(p => p.name === cur) ? `<option selected value="${esc(cur)}">${esc(cur)} (${tx('удалён')})</option>` : ''}</select>`;
 }
 function drawInspector() {
   const el = $('#insp');
-  if (!SEL) { el.innerHTML = '<span class="d">Кликни по кадру на V1/V2 или по ромбику ✦ между кадрами</span>'; return; }
+  if (!SEL) { el.innerHTML = `<span class="d">${tx('Выбери кадр на VIDEO 1 или VIDEO 2 либо ромбик ✦ между кадрами')}</span>`; return; }
   const it = LAY.tracks.V1.find(i => i.bi === SEL.bi && i.si === SEL.si);
   if (!it) { SEL = null; return drawInspector(); }
   const len = (it.e - it.s) / LAY.fps, sh = shot(SEL), first = flatIndex(SEL) === 0;
   if (SEL.cut) {
     const ci = LAY.cuts.findIndex(c => c.bi === SEL.bi && c.si === SEL.si), T = trimInfo(ci);
     const manual = T && (lang().blocks[T.c.bi].shots[T.p.si].len || sh.len);
-    el.innerHTML = `<div class="grow"><div class="t">✦ Склейка на ${fmt(it.s / LAY.fps)}</div><div class="d">перед «${esc(base(it.path))}» ·
-      ${T ? 'тащи ромбик или край кадра, чтобы сдвинуть' : 'граница главы — не двигается'}</div></div>
-      ${manual ? '<button class="btn btn-ghost" id="cutReset" title="Двойной клик по склейке — то же самое">' + ic('rotate') + ' Авто-длина</button>' : ''}
-      ${fxSelect(sh.fx)}<button class="btn btn-ghost" id="fxRnd">${ic('dice')} Случайный</button>`;
+    el.innerHTML = `<div class="grow"><div class="t">✦ ${tx('Склейка на {0}', fmt(it.s / LAY.fps))}</div><div class="d">${tx('перед «{0}»', esc(base(it.path)))} ·
+      ${T ? tx('тащи ромбик или край кадра, чтобы сдвинуть') : tx('граница главы — не двигается')}</div></div>
+      ${manual ? `<button class="btn btn-ghost" id="cutReset" title="${esc(tx('Двойной клик по склейке — то же самое'))}">${ic('rotate')} ${tx('Авто-длина')}</button>` : ''}
+      ${fxSelect(sh.fx)}<button class="btn btn-ghost" id="fxRnd">${ic('dice')} ${tx('Случайный')}</button>`;
     const cr = $('#cutReset'); if (cr) cr.onclick = () => resetCut(ci);
   } else {
     el.innerHTML = `${THUMBS[it.path] ? `<img src="${THUMBS[it.path]}">` : ''}
       <div class="grow"><div class="t">${esc(base(it.path))}</div>
-      <div class="d">${it.kind === 'video' ? `сток · ${len.toFixed(2)} с на таймлайне · скорость ${it.speed}%` : `фото · ${len.toFixed(2)} с · блюр-фон + тень + наезд`}${sh.len ? ' · длина задана руками' : ''}</div></div>
-      ${first ? '' : `<span class="d">Переход:</span>${fxSelect(sh.fx)}`}
+      <div class="d">${it.kind === 'video' ? tx('сток · {0} с на таймлайне · скорость {1}%', len.toFixed(2), it.speed) : tx('фото · {0} с · блюр-фон + тень + наезд', len.toFixed(2))}${sh.len ? ' · ' + tx('длина задана руками') : ''}</div></div>
+      ${first ? '' : `<span class="d">${tx('Переход')}</span>${fxSelect(sh.fx)}`}
       <button class="btn btn-ghost" id="mvL" title="←">${ic('arrowL')}</button><button class="btn btn-ghost" id="mvR" title="→">${ic('arrowR')}</button>
-      <button class="btn btn-secondary" id="delShot" title="Del">Удалить</button>`;
+      <button class="btn btn-secondary" id="delShot" title="Del">${tx('Удалить')}</button>`;
   }
   const fs = $('#fxSel'); if (fs) fs.onchange = () => change(() => { shot(SEL).fx = fs.value; });
   const r = $('#fxRnd'); if (r) r.onclick = () => change(() => { shot(SEL).fx = randomFx(SEL); });
@@ -908,7 +1536,7 @@ $('#tlInner').addEventListener('pointermove', e => {
     let tip = $('.trim-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'trim-tip'; $('#tlInner').append(tip); }
     tip.style.left = px(t) + 'px';
     const d = (t - T.c.t) / LAY.fps;
-    tip.textContent = `${((t - T.p.s) / LAY.fps).toFixed(2)} с ◂ ${d >= 0 ? '+' : ''}${d.toFixed(2)} ▸ ${((T.n.e - t) / LAY.fps).toFixed(2)} с`;
+    tip.textContent = `${((t - T.p.s) / LAY.fps).toFixed(2)} ${tx('с')} ◂ ${d >= 0 ? '+' : ''}${d.toFixed(2)} ▸ ${((T.n.e - t) / LAY.fps).toFixed(2)} ${tx('с')}`;
     if (!PLAY) seek(t);
     return;
   }
@@ -1029,13 +1657,13 @@ function drawFxMode() {
   const m = S.settings.fx_mode === 'order' ? 'order' : 'random';
   document.querySelectorAll('#fxMode button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   $('#fxModeHint').textContent = m === 'order'
-    ? 'По порядку: 1-я склейка — первый пресет, 2-я — второй… и по кругу. Тащи строки за ⠿, чтобы поменять порядок.'
-    : 'Случайно, но один и тот же переход два раза подряд не встанет. Порядок строк важен только для режима «По порядку».';
+    ? tx('По порядку: 1-я склейка — первый пресет, 2-я — второй… и по кругу. Тащи строки за ⠿, чтобы поменять порядок.')
+    : tx('Случайно, но один и тот же переход два раза подряд не встанет. Порядок строк важен только для режима «По порядку».');
 }
 $('#fxMode').onclick = e => {
   const b = e.target.closest('[data-mode]'); if (!b) return;
   S.settings.fx_mode = b.dataset.mode; api.set('fx_mode', b.dataset.mode); drawFxMode();
-  toast('Применится при сборке; на готовом таймлайне — кнопка «Переходы»');
+  toast(tx('Чтобы применить к готовому монтажу, нажми «Переходы» на таймлайне'));
 };
 let FXDRAG = null;
 $('#fxRows').addEventListener('dragstart', e => {
@@ -1075,20 +1703,20 @@ function openCut(name) {
   const box = $('#cutEd');
   box.hidden = false;
   box.innerHTML = `<div class="cut-ed">
-    <div class="stage">${p.video ? '<video id="cutV" preload="auto" playsinline></video>' : '<audio id="cutV" preload="auto"></audio><div class="only-sound">' + ic('music') + ' только звук</div>'}</div>
+    <div class="stage">${p.video ? '<video id="cutV" preload="auto" playsinline></video>' : '<audio id="cutV" preload="auto"></audio><div class="only-sound">' + ic('music') + ' ' + tx('только звук') + '</div>'}</div>
     <div>
-      <div class="t">${ic('scissors')} Кадр склейки — «${esc(p.name)}»</div>
-      <div class="d">Этот кадр перехода встанет ровно на смену стока. ← → — по кадру, Shift — по 10.</div>
+      <div class="t">${ic('scissors')} ${tx('Кадр склейки — «{0}»', esc(p.name))}</div>
+      <div class="d">${tx('Этот кадр перехода встанет ровно на смену стока. ← → — по кадру, Shift — по 10.')}</div>
       <input type="range" id="cutR" min="0" max="${n - 1}" step="1" style="margin-top:12px">
       <div class="row2">
-        <span class="d">Кадр</span><label class="num"><input type="number" id="cutF" min="0" max="${n - 1}" step="1"></label>
-        <span class="d">из ${n} · <span id="cutT"></span></span>
+        <span class="d">${tx('Кадр')}</span><label class="num"><input type="number" id="cutF" min="0" max="${n - 1}" step="1"></label>
+        <span class="d">${tx('из {0}', n)} · <span id="cutT"></span></span>
       </div>
       <div class="row2">
-        <button class="btn btn-secondary" id="cutPrev" title="←">${ic('chevL')} кадр</button><button class="btn btn-secondary" id="cutNext" title="→">кадр ${ic('chevR')}</button>
-        <button class="btn btn-secondary" id="cutPlay">${ic('play')} Проиграть</button>
-        <button class="btn btn-primary" id="cutSave">Склейка здесь</button>
-        <button class="btn btn-ghost" id="cutClose">Закрыть</button>
+        <button class="btn btn-secondary" id="cutPrev" title="←">${ic('chevL')} ${tx('кадр')}</button><button class="btn btn-secondary" id="cutNext" title="→">${tx('кадр')} ${ic('chevR')}</button>
+        <button class="btn btn-secondary" id="cutPlay">${ic('play')} ${tx('Проиграть')}</button>
+        <button class="btn btn-primary" id="cutSave">${tx('Склейка здесь')}</button>
+        <button class="btn btn-ghost" id="cutClose">${tx('Закрыть')}</button>
       </div>
       <div class="d" id="cutSaved" style="margin-top:8px"></div>
     </div></div>`;
@@ -1111,19 +1739,19 @@ function openCut(name) {
   $('#cutSave').onclick = async () => {
     const st = await api.set_cut(p.name, CE.f / CE.fps);
     render(st); CE.p = st.presets.find(x => x.name === p.name) || p; savedCut();
-    toast(`«${p.name}»: склейка на кадре ${CE.f}`);
+    toast(tx('«{0}» — склейка на кадре {1}', p.name, CE.f));
   };
   $('#cutClose').onclick = closeCut;
   savedCut();
   seekCut(CE.f);
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function savedCut() { $('#cutSaved').textContent = `Сейчас склейка на кадре ${Math.round(CE.p.cut * CE.fps)}`; }
+function savedCut() { $('#cutSaved').textContent = tx('Сейчас склейка на кадре {0}', Math.round(CE.p.cut * CE.fps)); }
 function seekCut(f) {
   if (!CE) return;
   CE.f = Math.max(0, Math.min(CE.n - 1, Math.round(f)));
   $('#cutR').value = CE.f; $('#cutF').value = CE.f;
-  $('#cutT').textContent = (CE.f / CE.fps).toFixed(2) + ' c';
+  $('#cutT').textContent = (CE.f / CE.fps).toFixed(2) + ' ' + tx('с');
   CE.el.pause(); if (CE.snd) CE.snd.pause();
   try { CE.el.currentTime = (CE.f + 0.5) / CE.fps; } catch (_) {}
 }
@@ -1137,11 +1765,11 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); CE.el.paused ? $('#cutPlay').click() : seekCut(CE.f); }
 });
 $('#qSeg').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { api.set('preview_q', +b.dataset.q); setQuality(b.dataset.q); } };
-$('#keysReset').onclick = () => { REBIND = null; saveKeys(null); toast('Клавиши как в Premiere'); };
+$('#keysReset').onclick = () => { REBIND = null; saveKeys(null); toast(tx('Клавиши как в Premiere')); };
 $('#rollBtn').onclick = () => {
-  if (!S.presets.length) return toast('Сначала импортируй пресеты на вкладке «Переходы»');
+  if (!S.presets.length) return toast(tx('Сначала импортируй пресеты на вкладке «Переходы»'));
   change(() => { const all = lang().blocks.flatMap(b => b.shots), seq = ['', ...assignFx(all.length - 1)]; all.forEach((s, i) => { s.fx = seq[i]; }); });
-  toast(S.settings.fx_mode === 'order' ? 'Переходы расставлены по порядку' : 'Переходы перемешаны — без повторов подряд');
+  toast(S.settings.fx_mode === 'order' ? tx('Переходы расставлены по порядку') : tx('Переходы перемешаны — без повторов подряд'));
 };
 window.addEventListener('resize', () => { if (LAY && !$('#view-timeline').hidden) drawTimeline(); });
 
@@ -1185,21 +1813,53 @@ function sfxResume() {  // старт/перемотка посреди пере
   for (const lane of LAY.tracks.A3) for (const x of lane)
     if (x.s <= PH && PH < x.e) sfxPlay(x, (PH - x.s) / LAY.fps);
 }
+let pxGeneration = Date.now() * 1000, pxDone = 0, pxFailed = 0;
+function proxyProgress(i, n) {
+  $('#proxyStop').hidden = i >= n;
+  $('#proxyProgress').textContent = n ? `${i}/${n}` : '';
+}
 async function setQuality(q) {
   q = +q || 1; S.settings.preview_q = q;
-  document.querySelectorAll('#qSeg button').forEach(b => b.classList.toggle('on', +b.dataset.q === q));
+  const gen = ++pxGeneration;
+  PX = {}; pxDone = pxFailed = 0;
+  document.querySelectorAll('#qSeg button').forEach(b => selectPreference(b, +b.dataset.q === q));
+  $('#proxyStop').disabled = false;
+  proxyProgress(0, 0);
   const paths = MODEL ? [...new Set(MODEL.langs.flatMap(l => l.blocks.flatMap(b => b.shots.map(s => s.path))))]
     .filter(p => /\.(mp4|mov|mkv|avi|webm|m4v)$/i.test(p)) : [];
-  const r = await api.proxies(paths, q);
-  PX = r.ready || {};
-  status(r.todo ? `Прокси 0/${r.todo}…` : 'Готов', r.todo ? 'busy' : '');
-  if (LAY) frame(!!PLAY);
+  try {
+    const r = await api.proxies(paths, MODEL ? q : 1, gen);
+    if (gen !== pxGeneration) return;
+    Object.assign(PX, r.ready || {});
+    proxyProgress(pxDone, r.todo || 0);
+    if (LAY) frame(!!PLAY);
+  } catch (e) { if (gen === pxGeneration) toast(e.message || String(e)); }
 }
-function onProxy(m, i, n) {
+function onProxy(m, i, n, gen) {
+  if (gen !== pxGeneration) return;
   Object.assign(PX, m);
-  status(i < n ? `Прокси ${i}/${n}…` : 'Готов', i < n ? 'busy' : '');
-  if (i === n) { toast('Прокси для превью готовы'); if (LAY && !PLAY) frame(false); }
+  if (!Object.keys(m).length) pxFailed++;
+  pxDone = i;
+  proxyProgress(i, n);
+  if (i === n) {
+    toast(pxFailed ? tx('Не удалось создать прокси для части клипов. Они будут играть с оригиналов.') : tx('Прокси для превью готовы'));
+    if (LAY && !PLAY) frame(false);
+  }
 }
+$('#proxyStop').onclick = async () => {
+  const gen = pxGeneration;
+  $('#proxyStop').disabled = true;
+  try {
+    await api.stop_proxies(gen);
+    if (gen !== pxGeneration || $('#proxyStop').hidden) return;
+    ++pxGeneration;
+    proxyProgress(0, 0);
+    if (LAY && !PLAY) frame(false);
+    toast(tx('Создание прокси остановлено. Готовые файлы сохранены.'));
+  } catch (e) {
+    if (gen === pxGeneration) { $('#proxyStop').disabled = false; toast(e.message || String(e)); }
+  }
+};
 function stopEl(el) { if (!el.paused) el.pause(); }
 function syncEl(el, p, sec, rate, play) {
   setSrc(el, p);
@@ -1207,12 +1867,18 @@ function syncEl(el, p, sec, rate, play) {
   if (!play || Math.abs(el.currentTime - sec) > .3) { try { el.currentTime = sec; } catch (_) {} }
   if (play) { if (el.paused) el.play().catch(() => {}); } else stopEl(el);
 }
+// Правая граница клипа не входит в него. Второй ключ стоит на последнем видимом кадре.
+function progress(t, start, end) {
+  if (end - start <= 1) return t < start ? 0 : 1;
+  return Math.min(1, Math.max(0, (t - start) / (end - start - 1)));
+}
 function frame(play) {
   if (!LAY) return;
   const t = PH, fps = LAY.fps, T = LAY.tracks, st = S.settings, v = at(T.V1, t), R = PLAY ? PLAY.r : 1;
   const bg = $('#pBg'), wrap = $('#pTopWrap'), img = $('#pTop');
-  const FF = Math.round((+st.fade_sec || 0) * fps), fk = FF ? Math.min(1, Math.max(0, (LAY.total - t) / FF)) : 1;  // затухание в конце
-  $('#pFade').style.opacity = 1 - fk;
+  const FF = Math.max(0, Math.round((+st.fade_sec || 0) * fps));
+  const fk = FF ? 1 - progress(t, Math.max(0, LAY.total - FF), LAY.total) : 1;
+  $('#pFade').style.opacity = FF && v && v.e === LAY.total ? progress(t, Math.max(v.s, v.e - FF), v.e) : 0;
   $('#stEmpty').hidden = !!v;
   if (v && v.kind === 'video') {
     const nxt = T.V1.find(i => i.s >= v.e && i.kind === 'video');
@@ -1228,10 +1894,10 @@ function frame(play) {
     if (bg.dataset.p !== v.path) { bg.dataset.p = v.path; bg.style.backgroundImage = `url("${murl(v.path)}")`; img.src = murl(v.path); }
     const k = $('#stage').clientWidth / 1920;
     bg.style.filter = `blur(${st.blur * k}px) brightness(${1 - st.darken / 100})`;
-    img.style.maxWidth = img.style.maxHeight = '100%';
     const sa = st.shadow_angle * Math.PI / 180, sd = st.shadow_dist * k;  // как в render_photo: длина + угол + размытие
     img.style.filter = `drop-shadow(${Math.cos(sa) * sd}px ${Math.sin(sa) * sd}px ${st.shadow_blur * k}px rgba(0,0,0,${st.shadow / 100}))`;
-    wrap.style.transform = `scale(${(st.photo_start + (st.photo_end - st.photo_start) * (t - v.s) / (v.e - v.s)) / 100})`;
+    const zoom = v.e - v.s === 1 ? 0 : progress(t, v.s, v.e);
+    wrap.style.transform = `scale(${(+st.photo_start + (st.photo_end - st.photo_start) * zoom) / 100})`;
   }
   const o = T.V3.map(l => at(l, t)).find(Boolean);
   if (o) { syncEl(ov, o.path, (t - o.s) / fps, R, play); ov.style.opacity = 1; }
@@ -1281,13 +1947,17 @@ function play(dir = 1) {  // как J/L в Premiere: повторное нажа
   }
   Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH });
   if (dir > 0) sfxResume(); else sfxStop();
-  $('#playBtn').innerHTML = ic(dir < 0 ? 'back' : 'pause') + ' ' + (PLAY.r > 1 ? `×${PLAY.r}` : dir < 0 ? 'Назад' : 'Пауза');
+  drawPlayButton();
   if (!was) requestAnimationFrame(tick);
+}
+function drawPlayButton() {
+  $('#playBtn').innerHTML = !PLAY ? ic('play') + ' ' + tx('Пуск') : ic(PLAY.dir < 0 ? 'back' : 'pause') + ' ' +
+    (PLAY.r > 1 ? `×${PLAY.r}` : PLAY.dir < 0 ? tx('Назад') : tx('Пауза'));
 }
 function pause() {
   PLAY = null;
   [...decks, ov, aV, aM].forEach(stopEl); sfxStop();
-  $('#playBtn').innerHTML = ic('play') + ' Play';
+  drawPlayButton();
   frame(false); updatePH();
 }
 function seek(t) {
@@ -1306,31 +1976,57 @@ $('#prevCut').onclick = () => jumpCut(-1);
 $('#nextCut').onclick = () => jumpCut(1);
 
 // ---------------------------------------------------------------- фоновые задачи
+let jobBusy = false, jobView = null;
+const jobIntro = 'ПОШЛО ГОМНО ПО ТРУБАМ';
 function busy(on, text) {
+  jobBusy = on;
   status(on ? text : 'Готов', on ? 'busy' : '');
   $('#buildBtn').disabled = on || !S.langs.length; $('#exportBtn').disabled = on; $('#stockBtn').disabled = on;
+  $('#rollbackBtn').disabled = on || exBusy;
+  $('#updBtn').disabled = on;
+  if (!on) { $('#exportBtn').hidden = false; $('#exportStop').hidden = true; }
 }
-function startJob(text) {
-  document.querySelectorAll('.log').forEach(l => { l.textContent = ''; l.hidden = true; });
-  document.querySelectorAll('.result').forEach(r => r.hidden = true);
+const resultViews = new Map();
+function startJob(text, view, intro = false) {
+  jobView = $('#view-' + view);
+  const log = jobView?.querySelector('.log'), result = jobView?.querySelector('.result');
+  if (log) { log.textContent = ''; log.hidden = true; }
+  if (result) { result.hidden = true; resultViews.delete(result); }
+  if (intro) onLog(jobIntro);
   busy(true, text);
 }
-function onLog(m) { document.querySelectorAll('.log').forEach(l => { l.hidden = false; l.textContent += m + '\n'; l.scrollTop = 1e9; }); }
-function showResult(html) { document.querySelectorAll('.result').forEach(r => { r.hidden = false; r.innerHTML = html; }); }
-async function onModel(m) { busy(false); await setModel(m); render(S); go('timeline'); }
+function onLog(m) {
+  const log = jobView?.querySelector('.log');
+  if (!log) return;
+  log.hidden = false; log.append(document.createTextNode(m + '\n')); log.scrollTop = log.scrollHeight;
+}
+function showResult(html) {
+  const result = jobView?.querySelector('.result');
+  if (!result) return;
+  resultViews.set(result, html);
+  result.hidden = false; result.innerHTML = html();
+}
+async function onModel(m) {
+  busy(false);
+  if (m.root !== S.root) return;
+  await setModel(m);
+  if (MODEL === m && LAY) { render(S); go('timeline'); }
+}
 function onDone(r) {
   busy(false);
-  showResult(`<div class="callout"><span class="emoji">${ic('check')}</span><div><b>Готово: ${r.paths.length} XML.</b>
-    В Premiere: File → Import → выбери XML, каждый язык откроется своей секвенцией.<br>
-    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">Открыть папку</button>
-    <button class="btn btn-ghost" style="margin-top:10px" data-diag="1" title="6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина">Premiere не открывает? Тестовые XML</button></div></div>`);
-  document.querySelectorAll('[data-diag]').forEach(b => b.onclick = async () => {
-    try { await api.diag(MODEL, CUR); toast('Тестовые XML — в _premiere/проверка'); } catch (e) { toast('Ошибка: ' + (e.message || e)); }
-  });
+  if (r.cancelled) return toast(tx('Экспорт остановлен. Готовые клипы сохранены для следующего запуска.'));
+  showResult(() => `<div class="callout"><span class="emoji">${ic('check')}</span><div><b>${tx('Файлов XML создано — {0}.', r.paths.length)}</b>
+    ${tx('В Premiere выбери File → Import и открой XML. Для каждого языка появится отдельная секвенция.')}<br>
+    <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">${tx('Открыть папку')}</button>
+    <button class="btn btn-ghost" style="margin-top:10px" data-diag="1" title="${esc(tx('6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина'))}">${tx('Premiere не открывает? Тестовые XML')}</button></div></div>`);
 }
-function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); showResult(`<div class="callout err"><span class="emoji">${ic('alert')}</span><div>${esc(e)}</div></div>`); }
+function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); drawUpdate(); if (!jobView?.querySelector('.result')) return toast(e); showResult(() => `<div class="callout err"><span class="emoji">${ic('alert')}</span><div>${esc(e)}</div></div>`); }
 
 document.addEventListener('click', async e => {
+  if (e.target.closest('[data-diag]')) {
+    try { await api.diag(MODEL, CUR); toast(tx('Тестовые XML — в _premiere/проверка')); } catch (e) { toast(tx('Ошибка') + ' · ' + (e.message || e)); }
+    return;
+  }
   const op = e.target.closest('[data-open]'); if (op) return api.open_path(op.dataset.open);
   const ce = e.target.closest('[data-cutedit]'); if (ce) return openCut(ce.dataset.cutedit);
   const sp = e.target.closest('[data-stpick]'); if (sp) return render(await api.stock_pick(sp.dataset.stpick));
@@ -1342,12 +2038,12 @@ document.addEventListener('click', async e => {
   const act = e.target.closest('[data-act]');
   if (act) { const st = await api[act.dataset.act](); if (st.msg) toast(st.msg); return render(st); }
   const del = e.target.closest('[data-del]');
-  if (del && confirm(`Удалить пресет «${del.dataset.del}»?`)) return render(await api.delete_preset(del.dataset.del));
+  if (del && confirm(tx('Удалить пресет «{0}»?', del.dataset.del))) return render(await api.delete_preset(del.dataset.del));
   const bk = e.target.closest('[data-bind]'); if (bk) { REBIND = bk.dataset.bind; return renderKeys(); }
   const ub = e.target.closest('[data-unbind]');
   if (ub) return saveKeys(m => m[ub.dataset.unbind].splice(+ub.dataset.i, 1));
   const sw = e.target.closest('[data-sw]');
-  if (sw) { const v = !sw.classList.contains('on'); sw.classList.toggle('on', v); S.settings[sw.dataset.sw] = v; api.set(sw.dataset.sw, v); }
+  if (sw) { const v = !sw.classList.contains('on'); sw.classList.toggle('on', v); sw.setAttribute('aria-checked', String(v)); S.settings[sw.dataset.sw] = v; api.set(sw.dataset.sw, v); }
 });
 document.addEventListener('change', e => {
   const st = e.target.dataset.st;
@@ -1359,31 +2055,61 @@ document.addEventListener('change', e => {
   const v = parseFloat(e.target.value);
   if (isFinite(v) && v >= (k === 'fps' ? 1 : 0)) { S.settings[k] = v; api.set(k, v); } else e.target.value = S.settings[k];
 });
-$('#buildBtn').onclick = () => {
-  if (MODEL && !confirm('Собрать заново? Правки на таймлайне сбросятся.')) return;
-  startJob('Собираю…'); api.analyze();
+$('#buildBtn').onclick = async () => {
+  if (MODEL && !confirm(tx('Собрать заново? Правки на таймлайне сбросятся.'))) return;
+  startJob('Собираю…', 'build', !!MODEL);
+  try { await api.analyze(); } catch (e) { onFail(e.message || e); }
 };
-$('#exportBtn').onclick = () => { startJob('Экспорт…'); api.export(MODEL); };
+function onExportProgress(i, n) {
+  if (!$('#exportStop').disabled) status('Full HD · {0} из {1}', 'busy', i, n);
+}
+$('#exportBtn').onclick = async () => {
+  startJob('Экспорт…', 'timeline');
+  $('#exportBtn').hidden = true; $('#exportStop').hidden = false; $('#exportStop').disabled = false;
+  try { await api.export(MODEL); } catch (e) { onFail(e.message || e); }
+};
+$('#exportStop').onclick = async () => {
+  $('#exportStop').disabled = true; status('Останавливаю…', 'busy');
+  try { await api.export_stop(); } catch (e) { $('#exportStop').disabled = false; toast(e.message || String(e)); }
+};
 $('#stockBtn').onclick = async () => {
-  startJob('Качаю стоки…'); $('#stockStop').hidden = false;
+  startJob('Качаю стоки…', 'stocks', true); $('#stockStop').hidden = false;
   try { await api.stock_run(); } catch (err) { onFail(err.message || err); }
 };
-$('#stockStop').onclick = () => { api.stock_stop(); toast('Останавливаю после текущего файла…'); };
+$('#stockStop').onclick = () => { api.stock_stop(); toast(tx('Останавливаю загрузку…')); };
 // ---------------------------------------------------------------- обновления с GitHub
+$('#rollbackBtn').onclick = async () => {
+  const target = $('#rollbackVersion').value;
+  if (!target || !confirm(tx('Вернуться к версии {0}? Яйцеслоп перезапустится. Проекты, настройки, пресеты и список исключений сохранятся.', target))) return;
+  pause(); busy(true, 'Откат…');
+  try {
+    await api.rollback(target);
+    await api.restart_app();
+  } catch (e) { busy(false); toast(e.message || String(e)); }
+};
+let availableUpdate = null, installedUpdate = null;
+function drawUpdate() {
+  if (!availableUpdate && !installedUpdate) return;
+  $('#updCard').hidden = false;
+  $('#updTitle').textContent = installedUpdate ? tx('Версия {0} установлена', installedUpdate) : tx('Есть версия {0}', availableUpdate.version);
+  $('#updNotes').textContent = installedUpdate ? tx('Перезапусти, чтобы она заработала') : availableUpdate.notes || '';
+  $('#updBtn').textContent = tx(installedUpdate ? 'Перезапустить' : jobBusy && jobView?.id === 'view-settings' ? 'Обновляю…' : 'Обновить');
+}
 function onUpdated(v) {
+  installedUpdate = v;
   busy(false);
-  $('#updTitle').textContent = `Версия ${v} установлена`; $('#updNotes').textContent = 'Перезапусти, чтобы она заработала';
-  $('#updBtn').textContent = 'Перезапустить'; $('#updBtn').disabled = false; $('#updBtn').onclick = () => api.restart_app();
+  drawUpdate();
 }
 async function checkUpdate() {
-  const info = await api.check_update();
-  if (!info) return;
-  $('#updCard').hidden = false;
-  $('#updTitle').textContent = `Есть версия ${info.version}`;
-  $('#updNotes').textContent = info.notes || '';
-  $('#updBtn').textContent = 'Обновить';
-  $('#updBtn').onclick = () => { $('#updBtn').disabled = true; $('#updBtn').textContent = 'Обновляю…'; startJob('Обновляю…'); api.do_update(); };
+  availableUpdate = await api.check_update();
+  drawUpdate();
 }
+$('#updBtn').onclick = async () => {
+  if (installedUpdate) return api.restart_app();
+  startJob('Обновляю…', 'settings');
+  drawUpdate();
+  try { await api.do_update(); } catch (e) { onFail(e.message || e); }
+};
 window.addEventListener('pywebviewready', async () => {
   api = pywebview.api;
   const st = await api.state();

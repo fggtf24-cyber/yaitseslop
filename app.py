@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import sys
+import tempfile
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 import webview
 
 import core
+from core import tr
 import stocks
 import update
 
@@ -30,7 +32,8 @@ PXLOCK = threading.Lock()
 # вкладка «Стоки» (бывший sorter.py): пути и параметры живут в settings.json
 STOCK = {"stock_story": "", "stock_materials": "", "stock_out": "", "pexels_key": "",
          "stock_langs": 3, "stock_min": 15, "stock_max_w": 1920}
-MIME = {".mov": "video/mp4", ".m4v": "video/mp4", ".mkv": "video/webm"}  # WebView2 играет h264 из .mov как mp4
+MIME = {".mov": "video/mp4", ".m4v": "video/mp4", ".mkv": "video/webm",
+        ".avif": "image/avif", ".webp": "image/webp", ".jfif": "image/jpeg"}
 
 
 def media_server(allowed) -> int:
@@ -92,6 +95,18 @@ def load() -> dict:
     return s
 
 
+def _save_json(path, data, indent=None):
+    """Запись через соседний временный файл, чтобы прерывание не испортило предыдущую версию."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=indent)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def taskbar_icon():
     """Иконка-яйцо на панели задач: свой AppUserModelID (иначе Windows группирует с python) + иконка окна."""
     import ctypes
@@ -122,6 +137,13 @@ def taskbar_icon():
 class Api:
     def __init__(self):
         self.s = load()
+        self._settings_lock = threading.Lock()
+        self._edit_lock = threading.Lock()
+        core.LANGUAGE = self.s["language"]
+        self._excluded = stocks.Exclusions(os.path.join(HERE, "stock-exclusions.sqlite3"))
+        self._pxlock = threading.Lock()
+        self._pxgen = 0
+        self._pxstop = threading.Event()
         self._upd = None
         self.media = f"http://127.0.0.1:{media_server(self._allowed)}/m?k={TOKEN}&p="
 
@@ -133,8 +155,9 @@ class Api:
             for d in (self.s["root"], self.s["music_dir"], PRESETS, *self.s["voices"].values()) if d)
 
     def _save(self):
-        with open(SETTINGS, "w", encoding="utf-8") as f:
-            json.dump(self.s, f, ensure_ascii=False, indent=1)
+        # WebView вызывает методы из разных потоков, в том числе при быстром переключении темы и языка.
+        with self._settings_lock:
+            _save_json(SETTINGS, self.s, indent=1)
 
     def _dialog(self, kind, **kw):
         r = webview.windows[0].create_file_dialog(kind, **kw)
@@ -150,23 +173,56 @@ class Api:
                               "voice_dir": l["voice_dir"], "mismatch": bool(l.get("voice_mismatch")),
                               "videos": sum(core.kind(p) == "video" for p in items),
                               "photos": sum(core.kind(p) == "image" for p in items),
-                              "voice": "весь язык" if l["voice"] else f"{voices}/{len(l['chapters'])} глав" if voices else ""})
+                              "voice": "all" if l["voice"] else f"{voices}/{len(l['chapters'])}" if voices else ""})
         music = [p for p in self.s["music"] if os.path.isfile(p)]
         root_audio = bool(self.s["root"]) and os.path.isdir(self.s["root"]) and any(
             e.is_file() and core.kind(e.path) == "audio" for e in os.scandir(self.s["root"]))
         return {"settings": {k: self.s[k] for k in core.DEFAULTS}, "root": self.s["root"], "langs": langs, "root_audio": root_audio,
                 "music_dir": self.s["music_dir"], "music": [os.path.basename(p) for p in music],
                 "presets": [{"name": p["name"], "overlay": bool(p["overlay"]),
-                             "sound": "из видео" if p["sound"] and p["sound"] == p["overlay"] else os.path.basename(p["sound"] or "—"),
+                             "embedded": bool(p["sound"] and p["sound"] == p["overlay"]),
+                             "sound": os.path.basename(p["sound"] or "—"),
                              "media": p["overlay"] or p["sound"], "snd": p["sound"], "video": bool(p["overlay"]), "dur": p["dur"], "cut": p["cut"], "db": p["db"]}
                             for p in sorted(core.presets(PRESETS), key=lambda p: self._fx_names().index(p["name"]))],
                 "model": self._model(), "media": self.media, "stock": {k: self.s[k] for k in STOCK},
-                "version": update.version(), "updatable": update.installed()}
+                "version": update.version(), "updatable": update.installed(), "rollbacks": update.rollback_versions(),
+                "downloadable_rollback": update.downloadable_rollback(),
+                "excluded": self._excluded.rows()}
+
+    # ---------------- ручные исключения Pexels
+    def exclude_text(self, text):
+        return {**self._excluded.add_text(text), "items": self._excluded.rows()}
+
+    def exclude_remove(self, key):
+        self._excluded.remove(key)
+        return self._excluded.rows()
+
+    def exclude_pick(self, folder):
+        if folder:
+            dirs = self._dialog(webview.FileDialog.FOLDER)
+            if not dirs:
+                return None
+            paths = []
+            for root, subdirs, names in os.walk(dirs[0]):
+                subdirs[:] = [d for d in subdirs if d.lower() not in ("_render", "_premiere") and not d.startswith(".")]
+                paths.extend(os.path.join(root, n) for n in names if core.kind(n) == "video")
+        else:
+            types = ";".join("*" + e for e in sorted(core.VIDEO))
+            label = tr("Видео", "Video", "Відео")
+            paths = self._dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=(f"{label} ({types})",))
+            if not paths:
+                return None
+        if not paths:
+            raise ValueError(tr("Не нашёл видео в этой папке", "No video files found in this folder", "У цій папці немає відео"))
+        win = webview.windows[0]
+        result = self._excluded.add_files(paths, lambda i, n: win.evaluate_js(f"onExclusionProgress({i}, {n})"))
+        return {**result, "items": self._excluded.rows()}
 
     # ---------------- стоки по нотбуку
     def stock_pick(self, what):
         if what == "story":
-            d = self._dialog(webview.FileDialog.OPEN, file_types=("Нотбук (*.txt;*.md)", "Все файлы (*.*)"))
+            d = self._dialog(webview.FileDialog.OPEN, file_types=(tr("Нотбук", "Script", "Сценарій") + " (*.txt;*.md)",
+                                                                    tr("Все файлы", "All files", "Усі файли") + " (*.*)"))
         else:
             d = self._dialog(webview.FileDialog.FOLDER)
         if d and what in ("story", "materials", "out"):
@@ -180,13 +236,17 @@ class Api:
             self._save()
 
     def stock_run(self):
-        s = self.s
-        miss = [n for n, k in (("нотбук", "stock_story"), ("папку для стоков", "stock_out"), ("ключ Pexels", "pexels_key")) if not s[k]]
+        s = self.s.copy()
+        fields = {"stock_story": tr("нотбук", "script file", "файл сценарію"),
+                  "stock_out": tr("папку для стоков", "download folder", "папку для відео"),
+                  "pexels_key": tr("ключ Pexels", "Pexels API key", "API-ключ Pexels")}
+        miss = [name for key, name in fields.items() if not s[key].strip()]
         if miss:
-            raise ValueError("Сначала укажи " + ", ".join(miss))
-        self._stop = threading.Event()
+            raise ValueError(tr("Сначала укажи ", "Required fields — ", "Спершу вкажи ") + ", ".join(miss))
+        stop = self._stop = threading.Event()
         self._bg(lambda log: stocks.run(s["stock_story"], s["stock_materials"], s["stock_out"], s["pexels_key"].strip(),
-                                        int(s["stock_langs"]), float(s["stock_min"]), int(s["stock_max_w"]), log, self._stop),
+                                        int(s["stock_langs"]), float(s["stock_min"]), int(s["stock_max_w"]), log, stop,
+                                        self._excluded),
                  "onStocks")
 
     def stock_stop(self):
@@ -201,14 +261,14 @@ class Api:
         return self.state()
 
     # ---------------- таймлайн: модель монтажа живёт в <папка>/_premiere/edit.json
-    def _edit_path(self):
-        return os.path.join(self.s["root"], "_premiere", "edit.json")
-
     def _model(self):
+        root = self.s["root"]
+        if not root:
+            return None
         try:
-            with open(self._edit_path(), encoding="utf-8") as f:
+            with open(os.path.join(root, "_premiere", "edit.json"), encoding="utf-8") as f:
                 m = json.load(f)
-            return m if m.get("root") == self.s["root"] else None
+            return m if isinstance(m, dict) and m.get("root") == root and m.get("langs") else None
         except (OSError, ValueError):
             return None
 
@@ -225,10 +285,17 @@ class Api:
 
     def edit(self, model, li):
         """Сохранить правку и вернуть раскладку языка li для таймлайна."""
-        os.makedirs(os.path.dirname(self._edit_path()), exist_ok=True)
-        with open(self._edit_path(), "w", encoding="utf-8") as f:
-            json.dump(model, f, ensure_ascii=False)
-        return core.layout(model["langs"][li], li, self._music(), self._fx(), self.s)
+        with self._edit_lock:
+            root = model["root"]
+            if not root or root != self.s["root"]:
+                raise ValueError(tr("Папка проекта изменилась. Монтаж не перезаписан.",
+                                    "The project folder changed. The edit was not overwritten.",
+                                    "Папка проєкту змінилася. Монтаж не перезаписано."))
+            layout = core.layout(model["langs"][li], li, self._music(), self._fx(), self.s)
+            path = os.path.join(root, "_premiere", "edit.json")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            _save_json(path, model)
+            return layout
 
     def thumbs(self, paths):
         out = {}
@@ -240,18 +307,38 @@ class Api:
                 pass
         return out
 
-    def proxies(self, paths, q):
+    def stop_proxies(self, generation=None):
+        """Номер запроса защищает новую очередь от запоздалого нажатия «Стоп»."""
+        with self._pxlock:
+            if generation is not None and generation < self._pxgen:
+                return
+            if generation is not None:
+                self._pxgen = generation
+            self._pxstop.set()
+            # Дождаться выхода FFmpeg и удаления .part даже при закрытии окна.
+            with PXLOCK:
+                pass
+
+    def proxies(self, paths, q, generation=None):
         """Прокси для превью с качеством 1/q: готовые отдаём сразу, недостающие делаем в фоне и шлём в окно onProxy()."""
-        self._pxgen = getattr(self, "_pxgen", 0) + 1
+        with self._pxlock:
+            gen = generation if generation is not None else self._pxgen + 1
+            if gen <= self._pxgen:
+                return {}
+            self._pxstop.set()
+            self._pxgen = gen
+            stop = self._pxstop = threading.Event()
         q = int(q)
         if q <= 1:
             return {}
-        gen, h, root = self._pxgen, {2: 540, 3: 360}.get(q, 270), self.s["root"]
+        h, root = {2: 540, 3: 360}.get(q, 270), self.s["root"]
         ready, todo = {}, []
         overlays = [p["overlay"] for p in core.presets(PRESETS) if p["overlay"]]
         for p in dict.fromkeys([*paths, *overlays]):
             out = core.proxy_path(p, root, h)
-            if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(p):
+            if stop.is_set():
+                return {}
+            if os.path.isfile(p) and os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(p):
                 ready[p] = out
             else:
                 todo.append(p)
@@ -259,15 +346,19 @@ class Api:
         def run():
             w = webview.windows[0]
             for i, p in enumerate(todo):
-                if gen != self._pxgen:  # качество переключили — эта очередь больше не нужна
+                if stop.is_set():
                     return
                 try:
-                    with PXLOCK:  # по одному ffmpeg: старая очередь доделывает свой файл, новая ждёт
-                        out = core.proxy(p, root, h)
-                    w.evaluate_js(f"onProxy({json.dumps({p: out}, ensure_ascii=False)}, {i + 1}, {len(todo)})")
+                    with PXLOCK:
+                        result = {p: core.proxy(p, root, h, stop)}
+                except core.ExportCancelled:
+                    return
                 except Exception:  # noqa: BLE001 — нет прокси, превью возьмёт исходник
                     traceback.print_exc()
-                    w.evaluate_js(f"onProxy({{}}, {i + 1}, {len(todo)})")
+                    result = {}
+                if stop.is_set():
+                    return
+                w.evaluate_js(f"onProxy({json.dumps(result, ensure_ascii=False)}, {i + 1}, {len(todo)}, {gen})")
         if todo:
             threading.Thread(target=run, daemon=True).start()
         return {"ready": ready, "todo": len(todo)}
@@ -307,8 +398,9 @@ class Api:
         return self.state()
 
     def import_preset(self):
+        types = tr("Звук и видео", "Audio and video", "Аудіо та відео") + " (*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.mp4;*.mov;*.webm;*.mkv)"
         files = self._dialog(webview.FileDialog.OPEN, allow_multiple=True,
-                             file_types=("Звук и видео (*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.mp4;*.mov;*.webm;*.mkv)", "Все файлы (*.*)"))
+                             file_types=(types, tr("Все файлы", "All files", "Усі файли") + " (*.*)"))
         media = [f for f in files if core.kind(f) in ("audio", "video")]
         sounds = [f for f in media if core.kind(f) == "audio"]
         # 1 звук + 1 видео = один пресет; иначе каждый файл — свой пресет (видео со звуком внутри — готовый переход)
@@ -323,9 +415,11 @@ class Api:
                 shutil.copy2(f, d)
         st = self.state()
         if files and not groups:
-            st["msg"] = "Не взял ни одного файла: нужен звук (wav, mp3…) или видео (mp4, mov…)"
+            st["msg"] = tr("Выбери аудио (WAV, MP3…) или видео (MP4, MOV…)",
+                           "Choose an audio file (WAV, MP3…) or video (MP4, MOV…)",
+                           "Вибери аудіо (WAV, MP3…) або відео (MP4, MOV…)")
         elif groups:
-            st["msg"] = f"Добавлено пресетов: {len(groups)}"
+            st["msg"] = tr("Добавлено пресетов", "Presets added", "Додано пресетів") + f" — {len(groups)}"
         return st
 
     def set_cut(self, name, seconds):
@@ -343,6 +437,14 @@ class Api:
         return self.state()
 
     def set(self, key, value):
+        if key == "theme" and value not in ("light", "dark", "system"):
+            return
+        if key == "language":
+            if value not in ("ru", "en", "uk"):
+                return
+            core.LANGUAGE = value
+            if webview.windows:
+                webview.windows[0].set_title(tr("Яйцеслоп", "Yaitseslop", "Яйцеслоп"))
         if key in core.DEFAULTS:
             self.s[key] = value
             self._save()
@@ -373,10 +475,14 @@ class Api:
 
     def do_update(self):
         def job(log):
-            log(f"Скачиваю версию {self._upd['version']}…")
+            log(tr("Скачиваю версию", "Downloading version", "Завантажую версію") + f" {self._upd['version']}…")
             update.install(self._upd)
             return self._upd["version"]
         self._bg(job, "onUpdated")
+
+    def rollback(self, target):
+        update.rollback(target)
+        return update.version()
 
     def restart_app(self):
         update.restart()
@@ -390,11 +496,23 @@ class Api:
         self._bg(job, "onModel")
 
     def export(self, model):
+        stop = self._export_stop = threading.Event()
+        settings = self.s.copy()
+        win = webview.windows[0]
+
         def job(log):
             self.edit(model, 0)
-            return {"paths": core.export(model, self._music(), self._fx(), self.s, log),
-                    "dir": os.path.join(model["root"], "_premiere")}
+            try:
+                paths = core.export(model, self._music(), self._fx(), settings, log, stop,
+                                    lambda i, n: win.evaluate_js(f"onExportProgress({i}, {n})"))
+            except core.ExportCancelled:
+                return {"cancelled": True}
+            return {"paths": paths, "dir": os.path.join(model["root"], "_premiere")}
         self._bg(job, "onDone")
+
+    def export_stop(self):
+        if getattr(self, "_export_stop", None):
+            self._export_stop.set()
 
     def diag(self, model, li):
         """Тестовые XML по одной фиче в _premiere/проверка — чтобы понять, что не открывает Premiere."""
@@ -408,8 +526,10 @@ if __name__ == "__main__":
     if os.name == "nt":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Yaitseslop.App")
-    win = webview.create_window("Яйцеслоп", os.path.join(HERE, "ui", "index.html"), js_api=Api(),
+    api = Api()
+    win = webview.create_window(tr("Яйцеслоп", "Yaitseslop", "Яйцеслоп"), os.path.join(HERE, "ui", "index.html"), js_api=api,
                                 width=1280, height=820, min_size=(900, 600))
     if os.name == "nt":
         win.events.shown += taskbar_icon
+    win.events.closing += lambda: api.stop_proxies()
     webview.start()

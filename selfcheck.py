@@ -1,12 +1,23 @@
 """Самопроверка: генерит тестовые исходники через ffmpeg, собирает XML и проверяет тайминги. python selfcheck.py"""
 import os
+import json
+import shutil
 import subprocess
+import sys
 import tempfile
+import threading
+import wave
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest.mock import Mock, patch
+from urllib.parse import unquote
 
 from PIL import Image
 
 import core
+import app
+import stocks
+import update
 
 tmp = tempfile.mkdtemp(prefix="slop_")
 ff = lambda *a: subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
@@ -31,7 +42,7 @@ assert [sh["fx"] for sh in model["langs"][0]["blocks"][0]["shots"]] == ["", "who
 seq = core.assign_fx(300, ["a", "b", "c"])
 assert all(x != y for x, y in zip(seq, seq[1:])) and set(seq) == {"a", "b", "c"}
 assert core.assign_fx(5, ["a", "b"], "order") == ["a", "b", "a", "b", "a"] and core.assign_fx(3, ["a"]) == ["a"] * 3
-out = core.export(model, mus, fx, {"photo_pct": 0})  # старые проверки — фото держат 5 c
+out = core.export(model, mus, fx, {"photo_pct": 0, "premiere_fullhd": False})  # быстрый XML со скоростью в Premiere
 assert len(out) == 3 and out[2].endswith("все языки.xml"), out
 # общий XML: обе секвенции в одном проекте, id у каждой свои
 allx = ET.parse(out[2]).getroot()
@@ -61,7 +72,7 @@ assert len(at[3].findall("clipitem")) == 2  # 2 склейки
 c0 = vt[0].find("clipitem")
 assert int(c0.findtext("out")) == 225 and abs(int(c0.findtext("pproTicksOut")) / core.TICKS - 6) < 0.05, c0.findtext("pproTicksOut")
 files = {f.get("id"): f for f in seq.iter("file") if f.find("pathurl") is not None}
-assert files[c0.find("file").get("id")].findtext("duration") is None or not files[c0.find("file").get("id")].findtext("duration")
+assert files[c0.find("file").get("id")].findtext("duration") == "150"
 assert all(f.findtext("duration") == "500" for f in files.values() if f.findtext("name").endswith((".png", "_bg.jpg")))
 # правка: удалили фото — два видео сами растягиваются на все 20 c озвучки (6+4 → 20 = 50 %)
 lang = model["langs"][0]
@@ -114,7 +125,7 @@ src4k = os.path.join(tmp, "src", "1", "0", "1.mp4")
 px = core.proxy(src4k, os.path.join(tmp, "src"), 270)
 assert core.probe(px)["height"] == 270 and core.proxy(src4k, os.path.join(tmp, "src"), 270) == px
 # вкладка «Стоки» (бывший sorter.py) — без сети: Pexels подменяем
-import stocks  # noqa: E402
+real_search, real_download = stocks.search, stocks.download
 fake = [{"duration": d, "video_files": [{"width": 3840, "height": 2160, "link": f"4k{d}"}, {"width": 1920, "height": 1080, "link": f"hd{d}"}]}
         for d in (5, 20, 30)]
 stocks.search = lambda q, key: fake
@@ -132,6 +143,7 @@ assert links == ["hd20", "hd30", "hd5"], links  # сначала длинные 
 assert os.path.isfile(os.path.join(dst, "2", "0", "2.jpg")) and os.path.isfile(os.path.join(dst, "3", "1", "1.mp4"))
 assert stocks.run(story, mat, dst, "k", 3, 15, 0, log=lambda m: None)["skipped"] == 6  # повторный запуск не качает заново
 assert len(core.scan(dst)) == 3  # Сборка видит три языка
+stocks.search, stocks.download = real_search, real_download
 # имя секвенции — по папке озвучки; одинаковые имена не затирают друг друга
 vd = os.path.join(tmp, "пол")
 os.makedirs(vd)
@@ -163,4 +175,263 @@ L3 = {**L2, "blocks": [{**L2["blocks"][0], "shots": [L2["blocks"][0]["shots"][i]
 vts = ET.fromstring(core.to_xml(core.layout(L3, 1, mus, fx, {}), {}, rd).split(chr(10), 2)[2]).findall("sequence/media/video/track")
 assert vts[-1].get("MZ.TrackName") == "FADE" and [float(k.findtext("value")) for k in vts[-1].iter("keyframe")] == [0.0, 100.0]
 assert not [p for p in vts[0].iter("parameter") if p.findtext("parameterid") == "opacity"]  # сток в середине не гаснет
+# Кадры разных форматов и размеров доходят до XML по одному пути. Premiere нужны только JPG и PNG.
+photos = Path(tmp, "проверка фото", "язык", "1")
+photos.mkdir(parents=True)
+for i, (ext, fmt) in enumerate([("AVIF", "AVIF"), ("webp", "WEBP"), ("Jfif", "JPEG")], 1):
+    p = photos / f"{i}.{ext}"
+    Image.new("RGB", (240, 135), "green").save(p, format=fmt)
+    assert core.kind(str(p)) == "image"
+    with Image.open(core.thumb(str(p), str(photos.parents[1]))) as th:
+        assert th.size == (160, 90)
+photo_model = core.analyze(str(photos.parents[1]), [])
+assert len(photo_model["langs"][0]["blocks"][0]["shots"]) == 3
+photo_xml = ET.parse(core.export(photo_model, [], {}, {})[0])
+assert len(photo_xml.findall(".//file/pathurl")) == 7
+assert all(el.text.endswith((".jpg", ".png")) for el in photo_xml.findall(".//file/pathurl"))
+for clip in photo_xml.findall("sequence/media/video/track")[1].findall("clipitem"):
+    assert [(k.findtext("when"), k.findtext("value")) for k in clip.iter("keyframe")] == [("0", "50.00"), ("124", "105.00")]
+
+# У прозрачной картинки тень повторяет форму объекта, а в Premiere остаётся альфа-канал.
+for fmt in ("AVIF", "WEBP"):
+    path = str(photos / ("alpha." + fmt.lower()))
+    cutout = Image.new("RGBA", (256, 144), (255, 0, 0, 0))
+    cutout.paste((0, 240, 0, 255), (96, 36, 160, 108))
+    cutout.save(path, format=fmt)
+    assert Path(core.thumb(path, str(photos.parents[1]))).is_file()
+    _, layer = core.render_photo(path, str(photos.parents[1] / "_render"), core.DEFAULTS)
+    with Image.open(layer) as im:
+        assert im.getpixel((im.width // 2, im.height // 2))[3] == 255 and im.getpixel((450, 450))[3] == 0
+
+# Новая подготовка Full HD. В исходнике 1 с картинки и 2 с звука — масштабировать нужно именно картинку.
+qc = Path(tmp, "клипы")
+qc.mkdir()
+short = str(qc / "1.mp4")
+ff("-f", "lavfi", "-i", "testsrc2=size=480x640:rate=30:duration=1", "-f", "lavfi", "-i",
+   "sine=f=440:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", short)
+assert core.probe(short)["duration"] == 1
+short_lang = {"name": "qc", "blocks": [{"voice": None, "shots": [{"path": short, "fx": "", "len": 2.4}]}]}
+short_model = {"langs": [short_lang], "root": str(qc)}
+doc = Path(core.export(short_model, [], {}, {})[0])
+clip = ET.parse(doc).find("sequence/media/video/track/clipitem")
+assert [int(clip.findtext(k)) for k in ("duration", "end", "out", "file/duration")] == [60] * 4
+assert int(clip.findtext("pproTicksOut")) == int(2.4 * core.TICKS)
+assert clip.findtext("file/media/video/samplecharacteristics/width") == "1920"
+assert clip.findtext("file/media/video/samplecharacteristics/height") == "1080"
+assert [e.text for e in clip.iter("effectid")] == ["opacity"]
+copy = core.fullhd_clip(short, str(qc / "_render"), 60, 25)
+assert copy != short and unquote(clip.findtext("file/pathurl")).endswith(Path(copy).name)
+assert core._matches_fullhd(core.probe(copy), 60, 25)
+assert "channels" not in core.probe(copy)
+stamp = os.stat(copy).st_mtime_ns
+assert core.fullhd_clip(short, str(qc / "_render"), 60, 25) == copy and os.stat(copy).st_mtime_ns == stamp
+assert core.fullhd_clip(copy, str(qc / "_render"), 60, 25) == copy
+assert core.fullhd_clip(short, str(qc / "_render"), 11, 25) != copy
+# В 10-битном видео после обрезки до 16:9 левый отступ равен 9 пикселям.
+# Проверяем цвет и длину изображения, когда звук в MKV вдвое длиннее видео.
+ten = str(qc / "10bit.mkv")
+ff("-f", "lavfi", "-i", "color=c=red:size=800x440:rate=25:duration=1", "-f", "lavfi", "-i",
+   "sine=f=119:duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p10le", ten)
+assert core.probe(ten)["duration"] == 1 and core.probe(ten)["audio_duration"] >= 2
+hd10 = core.fullhd_clip(ten, str(qc), 15, 25)
+red, green, blue = subprocess.check_output(["ffmpeg", "-v", "error", "-i", hd10, "-vf", "scale=1:1",
+                                            "-pix_fmt", "rgb24", "-frames:v", "1", "-f", "rawvideo", "-"])
+assert red > 230 and max(green, blue) < 20, (red, green, blue)
+stopped = threading.Event()
+stopped.set()
+original_xml = doc.read_bytes()
+try:
+    core.export(short_model, [], {}, {}, stop=stopped)
+    raise AssertionError("отмена экспорта не сработала")
+except core.ExportCancelled:
+    assert doc.read_bytes() == original_xml
+
+# Стоп прокси при реальном перекодировании. Завершённый файл остаётся, временный удаляется,
+# очередь останавливается, опоздавшие команды не могут остановить следующее качество.
+with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc / "ui-settings.json")), \
+     patch.object(app, "PRESETS", str(qc / "presets")), patch.object(app, "media_server", return_value=0), \
+     patch.object(app.webview, "windows", [Mock()]):
+    api = app.Api()
+    api.s["root"] = str(qc)
+    api.edit(short_model, 0)
+    edit_file = qc / "_premiere" / "edit.json"
+    saved_edit = edit_file.read_bytes()
+    try:
+        api.edit(photo_model, 0)
+        raise AssertionError("чужой монтаж попал в папку проекта")
+    except ValueError:
+        assert edit_file.read_bytes() == saved_edit
+    with patch.object(os, "replace", side_effect=PermissionError("test")):
+        try:
+            api.edit(short_model, 0)
+            raise AssertionError("ожидалась ошибка записи")
+        except PermissionError:
+            assert edit_file.read_bytes() == saved_edit and not list(edit_file.parent.glob("*.tmp"))
+    cached = core.proxy(short, str(qc), 540)
+    saved = Path(cached).read_bytes()
+    src4k = str(Path(tmp, "src", "1", "0", "1.mp4"))
+    next_clip = str(Path(tmp, "src", "1", "0", "3.mp4"))
+    popen = subprocess.Popen
+    active = []
+    started, ended = threading.Event(), threading.Event()
+
+    def cancel_during_encoding(*args, **kwargs):
+        proc = popen(*args, **kwargs)
+        active.append(proc)
+        started.set()
+        return proc
+
+    def track_queue(*args, **kwargs):
+        try:
+            return make_proxy(*args, **kwargs)
+        finally:
+            ended.set()
+
+    make_proxy = core.proxy
+    api._export_stop = threading.Event()
+    api._stop = threading.Event()
+    with patch.object(subprocess, "Popen", cancel_during_encoding), patch.object(core, "proxy", track_queue):
+        result = api.proxies([short, src4k, next_clip], 2, 1)
+        assert result == {"ready": {short: cached}, "todo": 2}
+        assert started.wait(10)
+        api.stop_proxies(1)
+        assert ended.wait(10) and len(active) == 1 and active[0].poll() is not None
+    assert Path(cached).read_bytes() == saved and not Path(core.proxy_path(src4k, str(qc), 540)).exists()
+    assert not list(qc.rglob("*.part.mp4")) and not api._export_stop.is_set() and not api._stop.is_set()
+    assert api.proxies([short], 2, 2)["ready"][short] == cached
+    api.stop_proxies(1)
+    assert not api._pxstop.is_set()
+    api.stop_proxies(3)
+    assert api.proxies([next_clip], 2, 3) == {}
+    api.set("theme", "light")
+    api.set("language", "uk")
+    assert app.load()["language"] == "uk" and app.load()["theme"] == "light"
+    api.set("language", "ru")
+
+# Музыка заканчивается на коротком фрагменте второго трека. Уровень в точке смены должен совпадать.
+tone = str(qc / "тон.wav")
+ff("-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=2", "-c:a", "pcm_s16le", tone)
+part1 = core.bake_fade(tone, 2, 1, str(qc), 2.4)
+part2 = core.bake_fade(tone, .4, 1, str(qc), .4)
+def ends(path):
+    with wave.open(path) as wav:
+        data = wav.readframes(wav.getnframes())
+        return int.from_bytes(data[:2], "little", signed=True), int.from_bytes(data[-2:], "little", signed=True)
+start, mid1 = ends(part1)
+mid2, end = ends(part2)
+assert start > mid1 > 0 and abs(mid1 - mid2) < 3 and end == 0, (start, mid1, mid2, end)
+
+# Исключения только вручную. Ни поиск, ни загрузка не добавляют строк в список. API и сеть подменены.
+db_path = os.path.join(tmp, "выбор.sqlite3")
+db = stocks.Exclusions(db_path)
+assert db.add_text("42, https://www.pexels.com/ru-ru/video/foo-42/; #0077 bad 1.mp4") == {
+    "added": 2, "duplicates": 1, "invalid": ["bad", "1.mp4"]}
+assert stocks.pexels_id("https://videos.pexels.com/video-files/123/123-hd_1920_1080_30fps.mp4") == "123"
+assert not stocks.pexels_id("https://notpexels.com/video/456/") and not stocks.pexels_id("1.mp4")
+assert len(stocks.Exclusions(db_path).rows()) == 2  # перезапуск
+old = Path(tmp, "переименованное.mp4")
+old.write_bytes(b"same footage")
+assert db.add_files([str(old), str(old)])["added"] == 1
+assert any(r["key"].startswith("file:") for r in db.rows())
+seen = []
+def search_result(vid):
+    return {"id": vid, "duration": 20, "video_files": [
+        {"id": vid + 100, "width": 1920, "link": f"{vid}-hd"},
+        {"id": vid + 200, "width": 3840, "link": f"{vid}-4k"}]}
+def mock_fetch(url, path, stop=None):
+    seen.append(url)
+    Path(path).write_bytes(b"same footage" if url.startswith("90-") else url.encode())
+    return stocks.file_digest(path)
+story1 = Path(tmp, "поиск.txt")
+story1.write_text("### Вступ\n**Пошуковий запит:** лес\n", encoding="utf-8")
+def grab(dest, results, w=1920):
+    with patch.object(stocks, "search", return_value=[search_result(i) for i in results]), patch.object(stocks, "download", mock_fetch):
+        return stocks.run(str(story1), "", str(Path(tmp, dest)), "unused", 1, 15, w, log=lambda _: None, exclusions=db)
+assert grab("run1", [42, 77, 90, 91])["excluded"] == 3
+assert seen == ["90-hd", "91-hd"] and len(db.rows()) == 3
+used = Path(tmp, "run1/1/0/1.mp4")
+assert used.read_bytes() == b"91-hd"
+assert grab("run2", [91])["stocks"] == 1 and len(db.rows()) == 3
+assert db.add_files([str(used)])["added"] == 1 and db.blocked("91")
+assert grab("run3", [91, 92], 0)["excluded"] == 1 and seen[-1] == "92-4k"
+assert grab("run4", [42, 77, 91])["unfilled"] == 1 and not Path(tmp, "run4/1/0/1.mp4").exists()
+assert grab("run1", [92])["skipped"] == 1 and used.read_bytes() == b"91-hd"
+db.remove("id:91")
+assert grab("run5", [91], 0)["stocks"] == 1 and seen[-1] == "91-4k"
+assert old.read_bytes() == b"same footage"
+with patch.object(stocks, "PER_PAGE", 2), patch.object(stocks, "download", mock_fetch), patch.object(
+        stocks, "search", side_effect=lambda q, k, page=1: [search_result(i) for i in ([42, 77] if page == 1 else [101])]):
+    r = stocks.run(str(story1), "", str(Path(tmp, "run6")), "unused", 1, exclusions=db)
+    assert r["stocks"] == 1 and r["excluded"] == 2 and seen[-1] == "101-hd"
+assert not list(Path(tmp).rglob("*.part"))
+
+# Заголовки и команды сценария читаются независимо от языка окна.
+for code, head, query, asset, ext, logtext in [
+        ("en", "Chapter", "Search query", "File", "AVIF", "Chapter"),
+        ("uk", "Розділ", "Пошуковий запит", "Файл", "webp", "Розділ"),
+        ("ru", "Глава", "Поисковый запрос", "Файл", "Jfif", "Глава")]:
+    core.LANGUAGE = code
+    src = next(photos.glob("*." + ext))
+    story1.write_text(f"### {head} 1\n**{query}:** sky\n**{asset}:** {src.name}\n", encoding="utf-8")
+    messages = []
+    with patch.object(stocks, "download", mock_fetch), patch.object(stocks, "search", return_value=[search_result(106)]) as find:
+        r = stocks.run(str(story1), str(photos), str(Path(tmp, code)), "unused", 1, exclusions=db, log=messages.append)
+        find.assert_called_once_with("sky", "unused")
+    assert logtext in messages[0] and r["chapters"] == r["files"] == r["stocks"] == 1
+    assert Path(tmp, code, "1", "0", "2." + ext).read_bytes() == src.read_bytes()
+    core.analyze(str(photos.parents[1]), [], log=messages.append)
+    assert {"en": "reading files", "uk": "читаю файли", "ru": "читаю файлы"}[code] in messages[-2]
+    with patch.object(stocks, "search", side_effect=AssertionError("поиск после остановки")):
+        assert stocks.run(str(story1), "", tmp, "unused", 1, stop=stopped, log=messages.append)["cancelled"]
+core.LANGUAGE = "ru"
+
+# Автономный снимок установщика, откат с проверкой на сбой при замене и сохранность пользовательских данных.
+install = Path(tmp, "откат")
+install.mkdir()
+for rel in update.FILES:
+    target = install / rel
+    target.parent.mkdir(exist_ok=True, parents=True)
+    shutil.copyfile(Path(update.ROOT, rel), target)
+ver = install / "version.txt"
+ver.write_text("1.4.0", encoding="utf-8")
+appfile = install / "app.py"
+appfile.write_text("# old version", encoding="utf-8")
+files = {"settings.json": json.dumps({"theme": "dark", "language": "uk"}).encode(),
+         "presets/demo/preset.json": b'{"db": 1}', "stock-exclusions.sqlite3": Path(db_path).read_bytes(),
+         "project/_premiere/edit.json": b'{"langs": []}'}
+for rel, content in files.items():
+    (install / rel).parent.mkdir(exist_ok=True, parents=True)
+    (install / rel).write_bytes(content)
+snapshot = Path(tmp, "snapshot.py")
+shutil.copyfile(Path(update.ROOT, "update.py"), snapshot)
+subprocess.run([sys.executable, "-S", str(snapshot), "--backup", str(install), "1.5.0"], check=True)
+ver.write_text("1.5.0", encoding="utf-8")
+appfile.write_text("# new version", encoding="utf-8")
+replace_file = os.replace
+def locked(a, b):
+    if Path(b) == install / "core.py":
+        raise PermissionError("test")
+    replace_file(a, b)
+
+with patch.object(update, "ROOT", str(install)), patch.object(update, "installed", return_value=True):
+    assert update.rollback_versions() == ["1.4.0"]
+    # При обновлении из старого приложения нет архива. Подменённые файлы нельзя применять.
+    with patch.object(update, "_archives", return_value={}), patch.object(update, "_github_files",
+            return_value={name: b"bad" for name in update.FILES}):
+        assert update.downloadable_rollback() == "1.4.0"
+        try:
+            update.rollback("1.4.0")
+            raise AssertionError("откат без проверки файлов")
+        except ValueError:
+            assert update.version() == "1.5.0" and appfile.read_bytes() == b"# new version"
+    with patch.object(os, "replace", locked):
+        try:
+            update.rollback("1.4.0")
+            raise AssertionError("ожидалась ошибка замены")
+        except PermissionError:
+            assert update.version() == "1.5.0" and appfile.read_bytes() == b"# new version"
+    update.rollback("1.4.0")
+    assert update.version() == "1.4.0" and appfile.read_bytes() == b"# old version"
+    assert not update.rollback_versions() and (install / "rollback/1.5.0.zip").is_file()
+    assert all((install / rel).read_bytes() == content for rel, content in files.items())
 print("OK", out)

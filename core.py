@@ -1,4 +1,4 @@
-"""Сборка таймлайна из папок «язык/глава/1.mp4, 2.jpg…» и экспорт в Premiere (FCP7 XML / xmeml v4)."""
+"""Сборка таймлайна из папок «язык/глава/1.mp4, 2.jpg…» и экспорт в Premiere (FCP7 XML / xmeml v5)."""
 from __future__ import annotations
 
 import functools
@@ -9,19 +9,24 @@ import os
 import random
 import re
 import subprocess
+import tempfile
+from fractions import Fraction
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 VIDEO = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
-IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+IMAGE = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff"}
 AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 W, H = 1920, 1080
 NOWIN = 0x08000000 if os.name == "nt" else 0  # ffprobe без мигающих консолей
 
 DEFAULTS = {
+    "theme": "system",
+    "language": "ru",
     "fps": 25,
+    "premiere_fullhd": True,  # FFmpeg подготавливает отдельные клипы с размером и длительностью секвенции
     "photo_pct": 85,       # длина фото в % от средней длины стока в главе (0 — держать photo_sec)
     "photo_sec": 5.0,      # длина фото, если в главе нет стоков (или photo_pct = 0)
     "photo_start": 50,     # наезд на фото: размер на первом ключе, % от кадра (фото вписано в кадр целиком = 100)
@@ -44,6 +49,14 @@ DEFAULTS = {
 }
 
 
+LANGUAGE = "ru"
+
+
+def tr(ru: str, en: str, uk: str) -> str:
+    """Язык окна и сообщений фоновых задач, независимо от языка озвучки."""
+    return en if LANGUAGE == "en" else uk if LANGUAGE == "uk" else ru
+
+
 def nkey(s: str):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]
 
@@ -53,24 +66,63 @@ def kind(path: str) -> str | None:
     return "video" if e in VIDEO else "image" if e in IMAGE else "audio" if e in AUDIO else None
 
 
-@functools.lru_cache(maxsize=None)
 def probe(path: str) -> dict:
+    # В одной и той же папке нередко заменяют 1.mp4. Не оставляем за новым файлом длину и размер старого.
+    st = os.stat(path)
+    return _probe(os.fspath(path), st.st_mtime_ns, st.st_size)
+
+
+def _number(value, default=0.0):
+    try:
+        return float(Fraction(str(value).replace(":", "/")))
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return default
+
+
+def _stream_duration(stream: dict) -> float:
+    duration = _number(stream.get("duration_ts")) * _number(stream.get("time_base")) or _number(stream.get("duration"))
+    if duration > 0:
+        return duration
+    # У Matroska/WebM вместо duration в потоке бывает только тег DURATION в формате чч:мм:сс.нс.
+    tags = stream.get("tags", {})
+    parts = (tags.get("DURATION") or tags.get("duration") or "").split(":")
+    if len(parts) == 3:
+        return max(0, sum(_number(t) * k for t, k in zip(parts, (3600, 60, 1))) - _number(stream.get("start_time")))
+    return 0
+
+
+@functools.lru_cache(maxsize=8192)
+def _probe(path: str, mtime_ns: int, size: int) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries",
-         "format=duration:stream=codec_type,width,height,channels,sample_rate:stream_tags=rotate:stream_side_data=rotation",
+         "format=duration:stream=codec_type,codec_name,width,height,channels,sample_rate,duration,duration_ts,time_base,"
+         "avg_frame_rate,r_frame_rate,nb_frames,sample_aspect_ratio,pix_fmt,start_time:stream_disposition=attached_pic:"
+         "stream_tags=rotate,duration:stream_side_data=rotation",
          "-of", "json", path], capture_output=True, creationflags=NOWIN)
     if out.returncode:
-        raise RuntimeError(f"ffprobe не открыл {path}: {out.stderr.decode('utf-8', 'replace').strip()}")
+        msg = tr("ffprobe не открыл", "ffprobe could not open", "ffprobe не вдалося відкрити")
+        raise RuntimeError(f"{msg} {path}: {out.stderr.decode('utf-8', 'replace').strip()}")
     j = json.loads(out.stdout)
-    info = {"path": path, "duration": float(j.get("format", {}).get("duration") or 0)}
+    info = {"path": path, "duration": _number(j.get("format", {}).get("duration"))}
     for s in j.get("streams", []):
-        if s.get("codec_type") == "video" and "width" not in info:
+        if s.get("codec_type") == "video" and "width" not in info and not s.get("disposition", {}).get("attached_pic"):
             w, h = s.get("width") or W, s.get("height") or H
             rot = abs(int(float((s.get("tags") or {}).get("rotate")
                                 or next((d.get("rotation") for d in s.get("side_data_list") or [] if "rotation" in d), 0))))
             info["width"], info["height"] = (h, w) if rot % 180 == 90 else (w, h)
+            sar = _number(s.get("sample_aspect_ratio"), 1) or 1
+            info.update(rotation=rot % 360, sar=sar, codec=s.get("codec_name"), pix_fmt=s.get("pix_fmt"),
+                        frames=int(_number(s.get("nb_frames"))), fps=_number(s.get("avg_frame_rate")),
+                        nominal_fps=_number(s.get("r_frame_rate")))
+            # В контейнере звуковой хвост может быть длиннее картинки. Сток заканчивается по видеопотоку.
+            duration = _stream_duration(s)
+            if duration <= 0 and info["fps"] > 0:
+                duration = info["frames"] / info["fps"]
+            if duration > 0:
+                info["duration"] = duration
         if s.get("codec_type") == "audio" and "channels" not in info:
             info["channels"], info["sample_rate"] = s.get("channels") or 2, int(s.get("sample_rate") or 48000)
+            info["audio_duration"] = _stream_duration(s)
     return info
 
 
@@ -172,7 +224,7 @@ def set_preset(folder: str, name: str, key: str, value: float) -> None:
     """Сохранить cut или db пресета в его preset.json, не трогая остальное."""
     d = os.path.join(folder, name)
     if os.path.dirname(os.path.abspath(d)) != os.path.abspath(folder) or not os.path.isdir(d) or key not in ("cut", "db"):
-        raise ValueError("нет такого пресета")
+        raise ValueError(tr("Пресет не найден", "Preset not found", "Пресет не знайдено"))
     m = _meta(d)
     m[key] = round(float(value), 4)
     with open(os.path.join(d, "preset.json"), "w", encoding="utf-8") as f:
@@ -214,16 +266,45 @@ def fit(nat: list[float], is_video: list[bool], target: float | None, photo_sec:
 
 
 # ------------------------------------------------------------------ фото: фон с блюром + фото с тенью
+def read_photo(src: str) -> Image.Image:
+    """Миниатюра и оба слоя в Premiere берут один и тот же кадр с учётом ориентации."""
+    try:
+        with Image.open(src) as im:
+            mode = "RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB"
+            return ImageOps.exif_transpose(im).convert(mode)
+    except (OSError, ValueError, SyntaxError) as exc:
+        hint = ""
+        if os.path.splitext(src)[1].lower() == ".avif":
+            from PIL import features
+            if "avif" not in features.get_supported():
+                hint = tr(" Нужен Pillow 11.3 или новее с поддержкой AVIF.",
+                          " Install Pillow 11.3 or later with AVIF support.",
+                          " Потрібен Pillow 11.3 або новіший із підтримкою AVIF.")
+        msg = tr("Не удалось прочитать фото", "Could not read the image", "Не вдалося прочитати фото")
+        raise RuntimeError(f"{msg} {src}.{hint} {exc}") from exc
+
+
+def _on_black(img: Image.Image) -> Image.Image:
+    """В превью за прозрачными пикселями — чёрный фон плеера."""
+    if img.mode == "RGB":
+        return img
+    result = Image.new("RGB", img.size)
+    result.paste(img, mask=img.getchannel("A"))
+    return result
+
+
 def render_photo(src: str, out_dir: str, s: dict) -> tuple[str, str]:
     os.makedirs(out_dir, exist_ok=True)
     base = os.path.join(out_dir, re.sub(r"[^\w.-]+", "_", os.path.relpath(src, os.path.dirname(os.path.dirname(os.path.dirname(src))))))
     bg_p, top_p = base + "_bg.jpg", base + "_top.png"
-    tag = (f"{os.path.getmtime(src)}|v2|{s['blur']}|{s['darken']}|{s['shadow']}"
+    tag = (f"{os.stat(src).st_mtime_ns}|v3|{s['blur']}|{s['darken']}|{s['shadow']}"
            f"|{s['shadow_dist']}|{s['shadow_angle']}|{s['shadow_blur']}")
-    if os.path.isfile(top_p) and os.path.isfile(base + ".tag") and open(base + ".tag").read() == tag:
-        return bg_p, top_p
-    img = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
-    bg = ImageOps.fit(img, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(s["blur"]))
+    if os.path.isfile(bg_p) and os.path.isfile(top_p) and os.path.isfile(base + ".tag"):
+        with open(base + ".tag") as cache:
+            if cache.read() == tag:
+                return bg_p, top_p
+    img = read_photo(src)
+    bg = _on_black(ImageOps.fit(img, (W, H), Image.LANCZOS)).filter(ImageFilter.GaussianBlur(s["blur"]))
     ImageEnhance.Brightness(bg).enhance(1 - s["darken"] / 100).save(bg_p, quality=92)
     # фото вписано в кадр на 100 % (масштаб наезда — ключами в Premiere); холст с запасом, чтобы тень не обрезалась краем
     ph = ImageOps.contain(img, (W, H), Image.LANCZOS)
@@ -233,12 +314,17 @@ def render_photo(src: str, out_dir: str, s: dict) -> tuple[str, str]:
     a = math.radians(float(s["shadow_angle"]))
     dx, dy = round(float(s["shadow_dist"]) * math.cos(a)), round(float(s["shadow_dist"]) * math.sin(a))
     shadow = Image.new("L", (CW, CH), 0)
-    shadow.paste(int(255 * s["shadow"] / 100), (x + dx, y + dy, x + ph.width + dx, y + ph.height + dy))
+    mask = ph.getchannel("A") if ph.mode == "RGBA" else None
+    shadow.paste(int(255 * s["shadow"] / 100), (x + dx, y + dy, x + ph.width + dx, y + ph.height + dy), mask)
     top = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
     top.putalpha(shadow.filter(ImageFilter.GaussianBlur(max(0.0, float(s["shadow_blur"])))))
-    top.paste(ph, (x, y))
+    if mask is None:
+        top.paste(ph, (x, y))
+    else:
+        top.alpha_composite(ph, (x, y))
     top.save(top_p)
-    open(base + ".tag", "w").write(tag)
+    with open(base + ".tag", "w") as cache:
+        cache.write(tag)
     return bg_p, top_p
 
 
@@ -262,13 +348,14 @@ def gain(db: float) -> float:
 
 
 class Xml:
-    """FCP7 XML так, как его читает Premiere (сверено с экспортом auto-editor):
-    in/out клипа — кадры ПОСЛЕ смены скорости, а точки в исходнике — в pproTicksIn/Out;
-    у видео/аудио-файла <duration> пустой (Premiere читает длину сам), у фото — явный."""
+    """FCP7 XML. Время на дорожке — в кадрах секвенции, точные границы источника — в pproTicks."""
 
     def __init__(self, fps: int, total: int):
         self.fps, self.total, self.ids, self.n = fps, total, {}, 0
         self.rate = f"<rate><timebase>{fps}</timebase><ntsc>FALSE</ntsc></rate>"
+
+    def duration(self, info, still):
+        return self.total if still else max(1, round(info["duration"] * self.fps))
 
     def file(self, path: str, info: dict, still: bool) -> str:
         if path in self.ids:
@@ -283,26 +370,31 @@ class Xml:
                       f"</samplecharacteristics><channelcount>{info['channels']}</channelcount></audio>")
         tc = f"<timecode><string>00:00:00:00</string><displayformat>NDF</displayformat>{self.rate}</timecode>"
         return (f'<file id="{fid}"><name>{escape(os.path.basename(path))}</name><pathurl>{escape(pathurl(path))}</pathurl>'
-                f"{tc}{self.rate}<duration>{self.total if still else ''}</duration><media>{media}</media></file>")
+                f"{tc}{self.rate}<duration>{self.duration(info, still)}</duration><media>{media}</media></file>")
 
     def clip(self, path: str, info: dict, s: int, e: int, src_frames: float | None = None, fx: str = "",
-             audio: tuple[int, bool] | None = None, still: bool = False, blend: str = "normal") -> str:
+             audio: tuple[int, bool] | None = None, still: bool = False, blend: str = "normal", name: str = "") -> str:
         """audio = (номер канала-источника, стерео-дорожка?); src_frames — сколько кадров исходника занято."""
         self.n += 1
         src = (e - s) if src_frames is None else src_frames
-        ticks = f"<pproTicksIn>0</pproTicksIn><pproTicksOut>{int(round(src * TICKS / self.fps))}</pproTicksOut>"
+        if not still:
+            src = min(src, info["duration"] * self.fps)
+        ticks = f"<pproTicksIn>0</pproTicksIn><pproTicksOut>{round(src * TICKS / self.fps)}</pproTicksOut>"
         if audio:
             attr = f' premiereChannelType="{"stereo" if audio[1] else "mono"}"'
             tail = f"<sourcetrack><mediatype>audio</mediatype><trackindex>{audio[0]}</trackindex></sourcetrack>{fx}"
         else:
             attr, tail = "", f"<compositemode>{blend}</compositemode>{fx}"
-        return (f'<clipitem id="clipitem-{self.n}"{attr}><name>{escape(os.path.basename(path))}</name><enabled>TRUE</enabled>'
+        return (f'<clipitem id="clipitem-{self.n}"{attr}><name>{escape(name or os.path.basename(path))}</name><enabled>TRUE</enabled>'
+                f"<duration>{self.duration(info, still)}</duration>{self.rate}"
                 f"<start>{s}</start><end>{e}</end><in>0</in><out>{e - s}</out>{ticks}"
                 f"{self.file(path, info, still)}{tail}</clipitem>")
 
 
 def motion(scale: float | tuple[float, float], length: int = 0) -> str:
     """Basic Motion → Scale; кортеж = два линейных ключа (начало и конец клипа)."""
+    if isinstance(scale, tuple) and length <= 1:
+        scale = scale[0]
     if isinstance(scale, tuple):
         val = (f"<keyframe><when>0</when><value>{scale[0]:.2f}</value></keyframe>"
                f"<keyframe><when>{max(1, length - 1)}</when><value>{scale[1]:.2f}</value></keyframe>")
@@ -329,7 +421,105 @@ def level(lin: float) -> str:
 
 
 def cover(info: dict) -> float:
-    return max(W / info.get("width", W), H / info.get("height", H)) * 100
+    w, h = info.get("width", W), info.get("height", H)
+    if info.get("rotation", 0) % 180 == 90:
+        h *= info.get("sar", 1)
+    else:
+        w *= info.get("sar", 1)
+    return math.ceil(max(W / w, H / h) * 10000) / 100
+
+
+class ExportCancelled(Exception):
+    pass
+
+
+def _check_stop(stop):
+    if stop is not None and stop.is_set():
+        raise ExportCancelled()
+
+
+def _encode(cmd, stop, message):
+    """Прерываем только свой FFmpeg. Перед удалением временного файла ждём, пока он освободит файл."""
+    _check_stop(stop)
+    with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NOWIN) as proc:
+        while True:
+            try:
+                _, err = proc.communicate(timeout=.2 if stop is not None else None)
+                break
+            except subprocess.TimeoutExpired:
+                if stop.is_set():
+                    proc.kill()
+                    proc.communicate()
+                    raise ExportCancelled()
+        _check_stop(stop)
+        if proc.returncode:
+            raise RuntimeError(f"{message}: {err.decode('utf-8', 'replace').strip()[-600:]}")
+
+
+def _matches_fullhd(info: dict, frames: int, fps: int) -> bool:
+    return (info.get("width") == W and info.get("height") == H
+            and info.get("rotation") == 0 and info.get("sar") == 1
+            and info.get("fps") == info.get("nominal_fps") == fps
+            and info.get("frames") == frames and abs(info["duration"] * fps - frames) < .001
+            and info.get("codec") == "h264" and info.get("pix_fmt") == "yuv420p")
+
+
+def fullhd_clip(src: str, render_dir: str, frames: int, fps: int, stop=None) -> str:
+    """Отдельный исходник под размер, частоту и длину клипа. В Premiere он идёт при 100% без Time Remap."""
+    _check_stop(stop)
+    info = probe(src)
+    if frames < 1 or fps < 1 or info["duration"] <= 0 or "width" not in info:
+        raise ValueError(tr("Не удалось определить длительность видео ", "Could not determine the video duration for ",
+                            "Не вдалося визначити тривалість відео ") + str(src))
+    if _matches_fullhd(info, frames, fps) and os.path.splitext(src)[1].lower() in (".mp4", ".mov", ".m4v"):
+        return src
+    st = os.stat(src)
+    spec = (os.path.normcase(os.path.abspath(src)), st.st_size, st.st_mtime_ns, frames, fps, W, H, 2)
+    uid = hashlib.sha256(repr(spec).encode()).hexdigest()[:16]
+    d = os.path.join(render_dir, "video")
+    os.makedirs(d, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(src))[0][:45]
+    out = os.path.join(d, f"{stem}_{uid}.mp4")
+    if os.path.isfile(out):
+        try:
+            if _matches_fullhd(probe(out), frames, fps):
+                return out
+        except RuntimeError:
+            pass  # неполная или повреждённая копия — пересоберём
+
+    # FFmpeg сам применяет поворот камеры. DAR включает пропорции пикселя (например, 1440×1080 с SAR 4:3).
+    # Сначала обрезаем по центру, чтобы не увеличивать зря весь вертикальный кадр.
+    # Начало обрезки выравниваем по сетке цветности. Нечётный сдвиг 10-битного YUV 4:2:0
+    # с exact=1 на некоторых версиях FFmpeg меняет цвет всего изображения.
+    size = (f"crop=w='max(1,round(iw*min(1,{W}/{H}/dar)))':h='max(1,round(ih*min(1,dar*{H}/{W})))':"
+            "x='trunc((iw-ow)/(2*hsub))*hsub':y='trunc((ih-oh)/(2*vsub))*vsub':exact=1,"
+            f"scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p")
+    factor = frames / (fps * info["duration"])
+    timing = f"settb=AVTB,setpts=(PTS-STARTPTS)*{factor:.15g},fps={fps}:start_time=0:round=near"
+    # Замедление дублирует уже уменьшенные кадры, ускорение отбрасывает лишние до масштабирования.
+    vf = f"{size},{timing}" if factor >= 1 else f"{timing},{size}"
+    # Последнее изображение при замедлении тоже нужно удерживать полный интервал исходного кадра.
+    count = info["frames"] or round(info["duration"] * (info["fps"] or info["nominal_fps"]))
+    pad = math.ceil(frames / max(1, count)) + 2
+    vf += f",tpad=stop_mode=clone:stop={pad}"
+    fd, tmp = tempfile.mkstemp(suffix=".part.mp4", dir=d)
+    os.close(fd)
+    try:
+        cmd = ["ffmpeg", "-v", "error", "-nostdin", "-xerror", "-y", "-i", src, "-map", "0:V:0", "-an", "-sn",
+               "-map_metadata", "-1", "-map_chapters", "-1", "-vf", vf, "-frames:v", str(frames),
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp]
+        _encode(cmd, stop, tr("Не удалось подготовить Full HD для ", "Could not prepare Full HD for ",
+                              "Не вдалося підготувати Full HD для ") + str(src))
+        if not _matches_fullhd(probe(tmp), frames, fps):
+            raise RuntimeError(tr("Неверный размер или длина копии {0}. Ожидалось {1}×{2}, {3} кадров при {4} к/с.",
+                                  "Incorrect size or duration for {0}. Expected {1}×{2}, {3} frames at {4} fps.",
+                                  "Неправильний розмір або тривалість копії {0}. Очікувалося {1}×{2}, {3} кадрів за {4} к/с.")
+                               .format(src, W, H, frames, fps))
+        os.replace(tmp, out)
+        return out
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 class Lanes:
@@ -364,10 +554,12 @@ def assign_fx(n: int, names: list[str], mode: str = "random") -> list[str]:
 def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = None, fx_mode: str = "random") -> dict:
     langs = scan(root, voices)
     if not langs:
-        raise RuntimeError("Не нашёл ни одного языка: нужна структура <папка>/<язык>/<глава>/1.mp4, 2.jpg…")
+        raise RuntimeError(tr("Языки не найдены. Проверь структуру папок — язык / глава / 1.mp4, 2.jpg…",
+                              "No languages found. Check the folder structure — language / chapter / 1.mp4, 2.jpg…",
+                              "Мови не знайдено. Перевір структуру папок — мова / розділ / 1.mp4, 2.jpg…"))
     model = {"root": root, "langs": []}
     for lang in langs:
-        log(f"▶ Язык {lang['name']}: читаю файлы")
+        log(tr("▶ Язык {0} · читаю файлы", "▶ Language {0} · reading files", "▶ Мова {0} · читаю файли").format(lang["name"]))
         if lang["voice"]:
             blocks = [{"voice": lang["voice"], "shots": [p for ch in lang["chapters"] for p in ch["items"]]}]
         else:
@@ -383,9 +575,14 @@ def analyze(root: str, fx_names: list[str], log=print, voices: dict | None = Non
         for b in blocks:
             b["shots"] = [{"path": p, "fx": next(seq)} for p in b["shots"]]
         if lang.get("voice_mismatch"):
-            log(f"  [!] {lang['name']}: глав {len(lang['chapters'])}, а номерных файлов озвучки другое число — разложил по порядку")
+            log(tr("  [!] {0} · Число глав ({1}) и файлов озвучки не совпадает. Разложил их по порядку.",
+                   "  [!] {0} · The number of voice-over files differs from the chapter count ({1}). Files were assigned in order.",
+                   "  [!] {0} · Кількість розділів ({1}) і файлів озвучення не збігається. Файли розподілено по черзі.")
+                .format(lang["name"], len(lang["chapters"])))
         if not all(b["voice"] for b in blocks):
-            log(f"  [!] {lang['name']}: не у всех глав есть озвучка — там будет натуральная длина")
+            log(tr("  [!] {0} · В главах без озвучки сохранена исходная длина клипов.",
+                   "  [!] {0} · Chapters without voice-over keep the original clip durations.",
+                   "  [!] {0} · У розділах без озвучення збережено початкову тривалість кліпів.").format(lang["name"]))
         model["langs"].append({"name": lang["name"], "blocks": blocks})
     return model
 
@@ -440,7 +637,9 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
         a = max(0, c["t"] - F(pr.get("cut") or 0))
         for p, lanes, k in ((pr.get("sound"), a3, "sfx"), (pr.get("overlay"), v3, "ovl")):
             if p:
-                lanes.put({"s": a, "e": a + max(1, F(probe(p)["duration"])), "path": p, "kind": k, "fx": c["fx"],
+                src = probe(p)
+                duration = (src.get("audio_duration") if k == "sfx" else None) or src["duration"]
+                lanes.put({"s": a, "e": min(total, a + max(1, F(duration))), "path": p, "kind": k, "fx": c["fx"],
                            "db": pr.get("db") or 0.0})
     return {"name": lang["name"], "fps": fps, "total": total, "cuts": cuts,
             "tracks": {"V1": v1, "V2": v2, "V3": v3.tracks, "A1": a1, "A2": a2, "A3": a3.tracks}}
@@ -457,7 +656,8 @@ def bake_sfx(src: str, db: float, render_dir: str) -> str:
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-af", af, "-ar", "48000", "-c:a", "pcm_s16le", out],
                            capture_output=True, creationflags=NOWIN)
         if r.returncode:
-            raise RuntimeError(f"ffmpeg не сделал звук перехода {src}: {r.stderr.decode('utf-8', 'replace').strip()}")
+            msg = tr("Ошибка обработки звука перехода", "Could not process transition audio", "Не вдалося обробити звук переходу")
+            raise RuntimeError(f"{msg} {src}: {r.stderr.decode('utf-8', 'replace').strip()}")
     return out
 
 
@@ -474,11 +674,12 @@ def tname(name: str) -> str:
 
 def opacity(a: float, b: float, at: int, length: int) -> str:
     """Opacity с двумя ключами: a на кадре at клипа → b на последнем кадре."""
-    at = max(0, min(at, length - 1))
+    at = max(0, min(at, length - 2))
+    values = (f"<keyframe><when>{at}</when><value>{a}</value></keyframe>"
+              f"<keyframe><when>{length - 1}</when><value>{b}</value></keyframe>") if length > 1 else f"<value>{b}</value>"
     return ("<filter><effect><name>Opacity</name><effectid>opacity</effectid><effectcategory>motion</effectcategory>"
             f"<effecttype>motion</effecttype><mediatype>video</mediatype><parameter{PP}><parameterid>opacity</parameterid>"
-            f"<name>opacity</name><valuemin>0</valuemin><valuemax>100</valuemax>"
-            f"<keyframe><when>{at}</when><value>{a}</value></keyframe><keyframe><when>{max(at + 1, length - 1)}</when><value>{b}</value></keyframe>"
+            f"<name>opacity</name><valuemin>0</valuemin><valuemax>100</valuemax>{values}"
             "</parameter></effect></filter>")
 
 
@@ -490,27 +691,41 @@ def black_png(render_dir: str) -> str:
     return p
 
 
-def bake_fade(src: str, length: float, fade: float, render_dir: str) -> str:
-    """Последний кусок музыки: первые length секунд трека с затуханием в конце (вшито — Premiere ничего не досчитывает)."""
+def bake_fade(src: str, length: float, fade: float, render_dir: str, remaining: float | None = None) -> str:
+    """Общая огибающая до конца ролика, даже если на затухание попала склейка двух треков."""
     out_dir = os.path.join(render_dir, "music")
     os.makedirs(out_dir, exist_ok=True)
     stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(src))[0])
-    out = os.path.join(out_dir, f"{stem}_{hashlib.md5(os.path.abspath(src).encode()).hexdigest()[:6]}_{length:.2f}s_fade{fade:.2f}.wav")
+    remaining = length if remaining is None else remaining
+    samples, end, fade_samples = (max(1, round(t * 48000)) for t in (length, remaining, fade))
+    spec = (os.path.abspath(src), os.stat(src).st_mtime_ns, samples, end, fade_samples)
+    uid = hashlib.sha256(repr(spec).encode()).hexdigest()[:12]
+    out = os.path.join(out_dir, f"{stem}_{uid}_{length:.2f}s_fade{fade:.2f}.wav")
     if not (os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src)):
-        f = min(fade, length)
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-t", f"{length:.3f}",
-                            "-af", f"afade=t=out:st={max(0.0, length - f):.3f}:d={f:.3f}", "-ar", "48000", "-c:a", "pcm_s16le", out],
-                           capture_output=True, creationflags=NOWIN)
-        if r.returncode:
-            raise RuntimeError(f"ffmpeg не сделал затухание музыки {src}: {r.stderr.decode('utf-8', 'replace').strip()}")
+        f = min(fade_samples, end)
+        af = (f"aresample=48000,apad=whole_len={samples},atrim=end_sample={samples},"
+              f"volume={f / fade_samples:.12f},afade=t=out:ss={end - f}:ns={max(1, f - 1)}")
+        tmp = out + ".part.wav"
+        try:
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-af", af,
+                                "-ar", "48000", "-c:a", "pcm_s16le", tmp], capture_output=True, creationflags=NOWIN)
+            if r.returncode:
+                msg = tr("Не удалось сделать затухание музыки", "Could not fade out the music", "Не вдалося створити згасання музики")
+                raise RuntimeError(f"{msg} {src}: {r.stderr.decode('utf-8', 'replace').strip()}")
+            os.replace(tmp, out)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
     return out
 
 
-def to_xml(lay: dict, s: dict, render_dir: str) -> str:
+def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str:
     s = {**DEFAULTS, **s}
     x = Xml(lay["fps"], lay["total"])
     T = lay["tracks"]
     rendered = {}
+    video_count = sum(i["kind"] == "video" for i in T["V1"]) + sum(map(len, T["V3"]))
+    video_index = 0
 
     def photo(p):
         if p not in rendered:
@@ -518,6 +733,8 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
         return rendered[p]
 
     def vclip(it):
+        nonlocal video_index
+        _check_stop(stop)
         if it["kind"] in ("photo", "top"):
             still = {"width": W, "height": H}
             if it["kind"] == "photo":
@@ -527,16 +744,30 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
                 still = {"width": im.width, "height": im.height}
             return x.clip(top, still, it["s"], it["e"], still=True,
                           fx=motion((float(s["photo_start"]), float(s["photo_end"])), it["e"] - it["s"]))
-        info = probe(it["path"])
+        src, n = it["path"], it["e"] - it["s"]
+        info = probe(src)
+        overlay = it["kind"] == "ovl"
+        blend = "screen" if overlay else "normal"
+        fade = ""
+        if it is last_video:
+            fade = opacity(100, 0, n - FADE, n)
+        elif overlay and last_video and it["e"] == lay["total"]:
+            fade = opacity(100, 0, n - min(FADE, last_video["e"] - last_video["s"]), n)
+        if s["premiere_fullhd"]:
+            video_index += 1
+            if progress:
+                progress(video_index, video_count)
+            # Переход на последней склейке можно обрезать, но нельзя менять его скорость.
+            length = max(1, round(info["duration"] * x.fps)) if overlay else n
+            path = fullhd_clip(src, render_dir, length, x.fps, stop)
+            return x.clip(path, probe(path), it["s"], it["e"], fx=fade, blend=blend, name=os.path.basename(src))
         sp = it.get("speed") or 100
         retimed = abs(sp - 100) > 0.05
-        fade = opacity(100, 0, it["e"] - it["s"] - FADE, it["e"] - it["s"]) if it is last_video else ""  # последний сток гаснет
-        return x.clip(it["path"], info, it["s"], it["e"], src_frames=round((it["e"] - it["s"]) * sp / 100),
-                      fx=motion(cover(info)) + (speed(sp) if retimed else "") + fade,
-                      blend="screen" if it["kind"] == "ovl" else "normal")
+        return x.clip(src, info, it["s"], it["e"], src_frames=info["duration"] * x.fps if retimed else n,
+                      fx=motion(cover(info)) + (speed(sp) if retimed else "") + fade, blend=blend)
 
     # затухание в конце: сток — прозрачностью, фото — чёрным солидом поверх, музыка — вшитым fade-out
-    FADE = max(0, int(round(float(s["fade_sec"]) * lay["fps"])))
+    FADE = max(0, min(lay["total"], round(float(s["fade_sec"]) * lay["fps"])))
     end = next((i for i in reversed(T["V1"]) if i["e"] == lay["total"]), None) if FADE else None
     last_video = end if end and end["kind"] == "video" else None
     solid = []
@@ -548,8 +779,10 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
         return x.clip(black_png(render_dir), {"width": W, "height": H}, it["s"], it["e"], still=True, fx=opacity(0, 100, 0, n))
 
     def music(i):
-        if FADE and i["e"] == lay["total"]:
-            return {**i, "path": bake_fade(i["path"], (i["e"] - i["s"]) / lay["fps"], FADE / lay["fps"], render_dir)}
+        _check_stop(stop)
+        if i["e"] > lay["total"] - FADE:
+            return {**i, "path": bake_fade(i["path"], (i["e"] - i["s"]) / x.fps, FADE / x.fps, render_dir,
+                                           (lay["total"] - i["s"]) / x.fps)}
         return i
 
     def baked(i):
@@ -594,31 +827,43 @@ def to_xml(lay: dict, s: dict, render_dir: str) -> str:
             "</sequence></xmeml>\n")
 
 
-def export(model: dict, music: list[str], fx: dict, s: dict, log=print) -> list[str]:
+def export(model: dict, music: list[str], fx: dict, s: dict, log=print, stop=None, progress=None) -> list[str]:
     root = model["root"]
     out_dir = os.path.join(root, "_premiere")
     os.makedirs(out_dir, exist_ok=True)
-    done, seqs = [], []
+    documents, seqs = {}, []
     for li, lang in enumerate(model["langs"]):
-        log(f"▶ Язык {lang['name']}: фото и XML")
+        _check_stop(stop)
+        log(tr("▶ Язык {0} · подготовка медиа и XML", "▶ Language {0} · preparing media and XML",
+               "▶ Мова {0} · підготовка медіафайлів і XML").format(lang["name"]))
         lay = layout(lang, li, music, fx, s)
-        xml = to_xml(lay, s, os.path.join(root, "_render"))
+        xml = to_xml(lay, s, os.path.join(root, "_render"), stop, progress)
         path = os.path.join(out_dir, f"{lang['name']}.xml")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(xml)
-        log(f"  {lang['name']}: {len(lay['tracks']['V1'])} кадров, {lay['total'] / lay['fps']:.1f} c")
-        done.append(path)
+        documents[path] = xml
+        log(tr("  {0} · клипов — {1}, длина — {2:.1f} с", "  {0} · clips — {1}, duration — {2:.1f} s",
+               "  {0} · кліпів — {1}, тривалість — {2:.1f} с")
+            .format(lang["name"], len(lay["tracks"]["V1"]), lay["total"] / lay["fps"]))
         # в общем файле id клипов/файлов у каждой секвенции свои, иначе Premiere склеит чужие ссылки
         seq = re.search(r"<sequence.*</sequence>", xml, re.S).group(0)
         seqs.append(re.sub(r'id="(file|clipitem)-', rf'id="{li + 1}-\1-', seq))
     if len(seqs) > 1:  # плюс один XML со всеми языками — секвенциями одного проекта
         path = os.path.join(out_dir, "все языки.xml")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><project>'
-                    f"<name>{escape(os.path.basename(os.path.normpath(root)))}</name><children>{''.join(seqs)}</children></project></xmeml>\n")
-        log(f"  все языки: один XML, секвенций — {len(seqs)}")
-        done.append(path)
-    return done
+        documents[path] = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><project>'
+                           f"<name>{escape(os.path.basename(os.path.normpath(root)))}</name><children>{''.join(seqs)}</children></project></xmeml>\n")
+        log(tr("  Все языки в одном XML · секвенций — {0}", "  All languages in one XML · sequences — {0}",
+               "  Усі мови в одному XML · секвенцій — {0}").format(len(seqs)))
+    # При отмене не затираем прошлый экспорт. Готовые клипы пригодятся при следующей попытке.
+    _check_stop(stop)
+    for path, xml in documents.items():
+        fd, tmp = tempfile.mkstemp(dir=out_dir, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(xml)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    return list(documents)
 
 
 def diag(model: dict, li: int, music: list[str], fx: dict, s: dict) -> str:
@@ -642,7 +887,8 @@ def diag(model: dict, li: int, music: list[str], fx: dict, s: dict) -> str:
     os.makedirs(out, exist_ok=True)
     for name, tr in parts.items():
         with open(os.path.join(out, f"{name}.xml"), "w", encoding="utf-8") as f:
-            f.write(to_xml({**lay, "name": name, "tracks": {**empty, **tr}}, s, os.path.join(model["root"], "_render")))
+            cfg = {**s, "premiere_fullhd": False} if name.startswith(("1 ", "2 ")) else s
+            f.write(to_xml({**lay, "name": name, "tracks": {**empty, **tr}}, cfg, os.path.join(model["root"], "_render")))
     return out
 
 
@@ -651,20 +897,26 @@ def proxy_path(path: str, root: str, h: int) -> str:
     return os.path.join(root, "_render", "proxy", str(h), name)
 
 
-def proxy(path: str, root: str, h: int) -> str:
+def proxy(path: str, root: str, h: int, stop=None) -> str:
     """Лёгкая копия видео для превью (как пониженное качество в AE): h px по высоте, ключ каждые 10 кадров —
     чтобы перемотка на склейку не тормозила. Без звука: декодеры превью и так muted. Кеш в _render/proxy/<h>."""
+    _check_stop(stop)
     out = proxy_path(path, root, h)
     if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(path):
         return out
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    tmp = out + ".part.mp4"
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", f"scale=-2:{h}", "-c:v", "libx264", "-preset", "ultrafast",
-                        "-crf", "28", "-g", "10", "-pix_fmt", "yuv420p", "-an", tmp], capture_output=True, creationflags=NOWIN)
-    if r.returncode:
-        raise RuntimeError(f"ffmpeg не сделал прокси {path}: {r.stderr.decode('utf-8', 'replace').strip()[-300:]}")
-    os.replace(tmp, out)
-    return out
+    fd, tmp = tempfile.mkstemp(suffix=".part.mp4", dir=os.path.dirname(out))
+    os.close(fd)
+    try:
+        cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", path, "-map", "0:V:0", "-vf", f"scale=-2:{h}",
+               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-g", "10", "-pix_fmt", "yuv420p", "-an", tmp]
+        _encode(cmd, stop, tr("Не удалось создать прокси для ", "Could not create a proxy for ",
+                              "Не вдалося створити проксі для ") + str(path))
+        os.replace(tmp, out)
+        return out
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def thumb(path: str, root: str) -> str:
@@ -674,9 +926,9 @@ def thumb(path: str, root: str) -> str:
     if not os.path.isfile(out) or os.path.getmtime(out) < os.path.getmtime(path):
         os.makedirs(d, exist_ok=True)
         if kind(path) == "image":
-            im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+            im = read_photo(path)
             im.thumbnail((320, 90))
-            im.save(out, quality=80)
+            _on_black(im).save(out, quality=80)
         else:
             t = min(1.0, probe(path)["duration"] / 2)
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", path, "-frames:v", "1",
