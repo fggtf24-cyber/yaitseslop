@@ -43,7 +43,7 @@ assert [sh["fx"] for sh in model["langs"][0]["blocks"][0]["shots"]] == ["", "who
 seq = core.assign_fx(300, ["a", "b", "c"])
 assert all(x != y for x, y in zip(seq, seq[1:])) and set(seq) == {"a", "b", "c"}
 assert core.assign_fx(5, ["a", "b"], "order") == ["a", "b", "a", "b", "a"] and core.assign_fx(3, ["a"]) == ["a"] * 3
-out = core.export(model, mus, fx, {"photo_pct": 0, "premiere_fullhd": False})  # быстрый XML со скоростью в Premiere
+out = core.export(model, mus, fx, {"photo_pct": 0})  # быстрый XML со скоростью в Premiere
 assert len(out) == 3 and out[2].endswith("все языки.xml"), out
 # общий XML: обе секвенции в одном проекте, id у каждой свои
 allx = ET.parse(out[2]).getroot()
@@ -213,7 +213,10 @@ ff("-f", "lavfi", "-i", "testsrc2=size=480x640:rate=30:duration=1", "-f", "lavfi
 assert core.probe(short)["duration"] == 1
 short_lang = {"name": "qc", "blocks": [{"voice": None, "shots": [{"path": short, "fx": "", "len": 2.4}]}]}
 short_model = {"langs": [short_lang], "root": str(qc)}
-doc = Path(core.export(short_model, [], {}, {})[0])
+with patch.object(core, "fullhd_clip", side_effect=AssertionError("лишнее перекодирование")):
+    fast = ET.parse(core.export(short_model, [], {}, {})[0])
+    assert unquote(fast.findtext(".//file/pathurl")).endswith("/1.mp4")
+doc = Path(core.export(short_model, [], {}, {"premiere_fullhd": True})[0])
 clip = ET.parse(doc).find("sequence/media/video/track/clipitem")
 assert [int(clip.findtext(k)) for k in ("duration", "end", "out", "file/duration")] == [60] * 4
 assert int(clip.findtext("pproTicksOut")) == int(2.4 * core.TICKS)
@@ -252,7 +255,11 @@ except core.ExportCancelled:
 with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc / "ui-settings.json")), \
      patch.object(app, "PRESETS", str(qc / "presets")), patch.object(app, "media_server", return_value=0), \
      patch.object(app.webview, "windows", [Mock()]):
+    Path(app.SETTINGS).write_text('{"premiere_fullhd": true}', encoding="utf-8")
     api = app.Api()
+    assert not api.s["premiere_fullhd"]
+    app._save_json(app.SETTINGS, {**api.s, "premiere_fullhd": True})
+    assert app.load()["premiere_fullhd"]
     api.s["root"] = str(qc)
     api.edit(short_model, 0)
     edit_file = qc / "_premiere" / "edit.json"

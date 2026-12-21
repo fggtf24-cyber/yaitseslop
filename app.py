@@ -90,6 +90,10 @@ def load() -> dict:
             s.update(json.load(f))
     except (OSError, ValueError):
         pass
+    # В 1.5.0–1.5.1 True сохранялось автоматически даже без выбора пользователя.
+    if not s.get("fast_xml_default"):
+        s["premiere_fullhd"] = core.DEFAULTS["premiere_fullhd"]
+        s["fast_xml_default"] = True
     if "music_level" in s:  # до 1.1 громкость музыки была в % — переводим в dB
         lv = float(s.pop("music_level") or 0)
         s.setdefault("music_db", round(20 * math.log10(lv / 100), 1) if lv > 0 else -60.0)
