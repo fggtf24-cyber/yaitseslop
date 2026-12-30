@@ -23,6 +23,9 @@ W, H = 1920, 1080
 NOWIN = 0x08000000 if os.name == "nt" else 0  # ffprobe без мигающих консолей
 
 DEFAULTS = {
+    "bg_start": 100, "bg_end": 110,
+    "crossfade_sec": 2.0, "music_tags": {}, "audio_levels": {},
+    "paragraph_mode": True,
     "theme": "system",
     "language": "ru",
     "fps": 25,
@@ -31,7 +34,7 @@ DEFAULTS = {
     "photo_sec": 5.0,      # длина фото, если в главе нет стоков (или photo_pct = 0)
     "photo_start": 50,     # наезд на фото: размер на первом ключе, % от кадра (фото вписано в кадр целиком = 100)
     "photo_end": 105,      # … и на последнем — чуть вылезает за кадр
-    "fade_sec": 2.0,       # затухание в самом конце: музыка, последний сток (прозрачность) или солид поверх фото; 0 — без
+    "fade_sec": 2.0,
     "blur": 40,            # радиус блюра фона
     "darken": 45,          # затемнение фона, %
     "shadow": 60,          # непрозрачность тени, %
@@ -43,7 +46,6 @@ DEFAULTS = {
     "voice_db": 0.0,       # громкость озвучки, dB (как Audio Levels в Premiere)
     "music_db": -14.0,     # музыка подложкой
     "sfx_db": 0.0,         # звуки переходов
-    "music_per_lang": True,  # своя очередь музыки для каждого языка (сдвиг по кругу)
     "preview_q": 1,        # качество превью: 1 — исходники, 2/3/4 — прокси ½, ⅓, ¼ (как в After Effects)
     "keys": {},            # свои горячие клавиши {действие: ["Ctrl+Z", …]}; пусто — как в Premiere
 }
@@ -142,7 +144,7 @@ def scan_lang(path: str) -> dict:
             for f in sorted(os.scandir(e.path), key=lambda f: nkey(f.name)):
                 k = kind(f.path) if f.is_file() else None
                 stem = os.path.splitext(f.name)[0]
-                if k in ("video", "image") and stem.isdigit():
+                if f.is_file() and stem.isdigit() and k != "audio" and not f.name.endswith(".part"):
                     ch["items"].append(f.path)
                 elif k == "audio" and not stem.isdigit() and not ch["voice"]:
                     ch["voice"] = f.path
@@ -553,6 +555,41 @@ def assign_fx(n: int, names: list[str], mode: str = "random") -> list[str]:
     return out
 
 
+class MediaError(RuntimeError):
+    def __init__(self, path, reason):
+        self.path = path
+        super().__init__(f"Не удалось прочитать файл {path}. {reason}")
+
+
+def validate_media(path, root=None):
+    try:
+        media = kind(path)
+        if media is None:
+            raise ValueError("Неизвестный формат. Пересохрани фото в JPG или PNG, видео в MP4.")
+        if media != "image":
+            info = probe(path)
+            if info["duration"] <= 0 or ("width" if media == "video" else "channels") not in info:
+                raise ValueError("Нет читаемой дорожки или длительности. Проверь файл в плеере.")
+        if root and media != "audio" and not os.path.isfile(thumb(path, root)):
+            raise ValueError("Не удалось декодировать кадр. Проверь кодек и целостность файла.")
+    except Exception as exc:
+        raise MediaError(path, exc) from exc
+
+
+def tagged_music(paths, settings, index):
+    tags = settings.get("music_tags", {})
+    return [p for i, p in enumerate(paths) if tags.get(p, i // 3) == index]
+
+
+def check_music(paths, settings, count):
+    for index in range(count):
+        tracks = tagged_music(paths, settings, index)
+        if len(set(tracks)) < 3:
+            raise ValueError(f"Язык {index+1} — нужно 3 разных трека. Назначь теги на вкладке «Музыка» (всего минимум {3*count}).")
+        for path in tracks:
+            validate_media(path)
+
+
 def analyze(root: str, fx_names: list[str], log=print, voices: dict | list[str] | None = None, fx_mode: str = "random") -> dict:
     langs = scan(root, voices)
     if not langs:
@@ -568,10 +605,8 @@ def analyze(root: str, fx_names: list[str], log=print, voices: dict | list[str] 
             blocks = [{"voice": ch["voice"], "shots": ch["items"]} for ch in lang["chapters"]]
         for b in blocks:
             for p in [b["voice"], *b["shots"]]:
-                if p and kind(p) != "image":
-                    probe(p)
-            for p in b["shots"]:
-                thumb(p, root)
+                if p:
+                    validate_media(p, root)
         # переходы по всему языку сразу (склейки идут и через границы глав); у самого первого кадра склейки нет
         seq = iter([""] + assign_fx(sum(len(b["shots"]) for b in blocks) - 1, fx_names, fx_mode))
         for b in blocks:
@@ -599,7 +634,7 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
     for bi, b in enumerate(lang["blocks"]):
         voice = probe(b["voice"]) if b["voice"] else None
         if voice:
-            a1.append({"s": F(pos), "e": F(pos + voice["duration"]), "path": b["voice"], "kind": "voice"})
+            a1.append({"s": F(pos), "e": F(pos + voice["duration"]), "path": b["voice"], "kind": "voice", "db": s["audio_levels"].get(b["voice"], 0)})
         paths = [sh["path"] for sh in b["shots"]]
         is_v = [kind(p) == "video" for p in paths]
         nat = [probe(p)["duration"] if iv else s["photo_sec"] for p, iv in zip(paths, is_v)]
@@ -619,22 +654,31 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
                 cuts.append({"t": a, "bi": bi, "si": si, "fx": sh["fx"]})
     total = F(pos)
 
-    # музыка подложкой по кругу, последний трек обрезается; у каждого языка своя очередь (сдвиг)
-    if music and s["music_per_lang"]:
+    # Для старых проектов с неполным набором оставляем прежнюю очередь до первой разметки.
+    if s.get("music_tags") or len(music) >= 9:
+        music = tagged_music(music, s, li)
+    elif music:
         music = music[li % len(music):] + music[:li % len(music)]
     a2, t, i = [], 0, 0
-    while music and t < total:
+    while music and (not i or total - t > F(20)) and t < total:
         p = music[i % len(music)]
-        i += 1
         ln = F(probe(p)["duration"])
         if ln <= 0:
-            break
-        a2.append({"s": t, "e": min(t + ln, total), "path": p, "kind": "music"})
-        t = a2[-1]["e"]
+            raise MediaError(p, "Нулевая длительность аудио.")
+        overlap = 0
+        if a2:
+            prev = a2[-1]
+            overlap = max(0, min(F(s["crossfade_sec"]), ln // 2, (prev["e"] - prev["s"]) // 2, total - t))
+            prev["out"] = overlap
+        start = t - overlap
+        t = min(total, start + ln)
+        a2.append({"s": start, "e": t, "path": p, "kind": "music", "lane": i % 2 if s["crossfade_sec"] else 0,
+                   "in": overlap, "out": 0, "db": s["audio_levels"].get(p, 0)})
+        i += 1
 
     # переходы: звук и оверлей начинаются вместе так, чтобы кадр склейки пресета пришёлся на саму склейку
     a3, v3 = Lanes(), Lanes()
-    for c in cuts:
+    for link, c in enumerate(cuts, 1):
         pr = fx.get(c["fx"]) or {}
         a = max(0, c["t"] - F(pr.get("cut") or 0))
         for p, lanes, k in ((pr.get("sound"), a3, "sfx"), (pr.get("overlay"), v3, "ovl")):
@@ -642,7 +686,7 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
                 src = probe(p)
                 duration = (src.get("audio_duration") if k == "sfx" else None) or src["duration"]
                 lanes.put({"s": a, "e": min(total, a + max(1, F(duration))), "path": p, "kind": k, "fx": c["fx"],
-                           "db": pr.get("db") or 0.0})
+                           "link": link, "db": pr.get("db") or 0.0})
     return {"name": lang["name"], "fps": fps, "total": total, "cuts": cuts,
             "tracks": {"V1": v1, "V2": v2, "V3": v3.tracks, "A1": a1, "A2": a2, "A3": a3.tracks}}
 
@@ -693,20 +737,27 @@ def black_png(render_dir: str) -> str:
     return p
 
 
-def bake_fade(src: str, length: float, fade: float, render_dir: str, remaining: float | None = None) -> str:
+def bake_fade(src: str, length: float, fade: float, render_dir: str, remaining: float | None = None, intro=0, outro=0) -> str:
     """Общая огибающая до конца ролика, даже если на затухание попала склейка двух треков."""
     out_dir = os.path.join(render_dir, "music")
     os.makedirs(out_dir, exist_ok=True)
     stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(src))[0])
     remaining = length if remaining is None else remaining
-    samples, end, fade_samples = (max(1, round(t * 48000)) for t in (length, remaining, fade))
-    spec = (os.path.abspath(src), os.stat(src).st_mtime_ns, samples, end, fade_samples)
+    samples, end, fade_samples, inc, dec = (max(0, round(t * 48000)) for t in (length, remaining, fade, intro, outro))
+    spec = ("exp-v1", os.path.abspath(src), os.stat(src).st_mtime_ns, samples, end, fade_samples, inc, dec)
     uid = hashlib.sha256(repr(spec).encode()).hexdigest()[:12]
     out = os.path.join(out_dir, f"{stem}_{uid}_{length:.2f}s_fade{fade:.2f}.wav")
     if not (os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(src)):
-        f = min(fade_samples, end)
-        af = (f"aresample=48000,apad=whole_len={samples},atrim=end_sample={samples},"
-              f"volume={f / fade_samples:.12f},afade=t=out:ss={end - f}:ns={max(1, f - 1)}")
+        filters = ["aresample=48000", f"apad=whole_len={samples}", f"atrim=end_sample={samples}"]
+        if inc:
+            filters.append(f"afade=t=in:ns={max(1, inc-1)}:curve=qsin")
+        if dec:
+            filters.append(f"afade=t=out:ss={samples-dec}:ns={max(1, dec-1)}:curve=qsin")
+        if fade_samples and end - samples < fade_samples:
+            f = min(fade_samples, end)
+            filters.extend([f"volume={math.exp(-11.512925 * (1-f/fade_samples)):.12f}:precision=double",
+                            f"afade=t=out:ss={end-f}:ns={max(1, fade_samples-1)}:curve=exp"])
+        af = ",".join(filters)
         tmp = out + ".part.wav"
         try:
             r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-af", af,
@@ -740,7 +791,7 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
         if it["kind"] in ("photo", "top"):
             still = {"width": W, "height": H}
             if it["kind"] == "photo":
-                return x.clip(photo(it["path"])[0], still, it["s"], it["e"], fx=motion(100.0), still=True)
+                return x.clip(photo(it["path"])[0], still, it["s"], it["e"], fx=motion((s["bg_start"], s["bg_end"]), it["e"] - it["s"]), still=True)
             top = photo(it["path"])[1]
             with Image.open(top) as im:
                 still = {"width": im.width, "height": im.height}
@@ -750,11 +801,6 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
         info = probe(src)
         overlay = it["kind"] == "ovl"
         blend = "screen" if overlay else "normal"
-        fade = ""
-        if it is last_video:
-            fade = opacity(100, 0, n - FADE, n)
-        elif overlay and last_video and it["e"] == lay["total"]:
-            fade = opacity(100, 0, n - min(FADE, last_video["e"] - last_video["s"]), n)
         if s["premiere_fullhd"]:
             video_index += 1
             if progress:
@@ -762,19 +808,15 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
             # Переход на последней склейке можно обрезать, но нельзя менять его скорость.
             length = max(1, round(info["duration"] * x.fps)) if overlay else n
             path = fullhd_clip(src, render_dir, length, x.fps, stop)
-            return x.clip(path, probe(path), it["s"], it["e"], fx=fade, blend=blend, name=os.path.basename(src))
+            return x.clip(path, probe(path), it["s"], it["e"], blend=blend, name=os.path.basename(src))
         sp = it.get("speed") or 100
         retimed = abs(sp - 100) > 0.05
         return x.clip(src, info, it["s"], it["e"], src_frames=info["duration"] * x.fps if retimed else n,
-                      fx=motion(cover(info)) + (speed(sp) if retimed else "") + fade, blend=blend)
+                      fx=motion(cover(info)) + (speed(sp) if retimed else ""), blend=blend)
 
-    # затухание в конце: сток — прозрачностью, фото — чёрным солидом поверх, музыка — вшитым fade-out
     FADE = max(0, min(lay["total"], round(float(s["fade_sec"]) * lay["fps"])))
-    end = next((i for i in reversed(T["V1"]) if i["e"] == lay["total"]), None) if FADE else None
-    last_video = end if end and end["kind"] == "video" else None
-    solid = []
-    if end and end["kind"] == "photo":
-        solid = [{"s": max(end["s"], lay["total"] - FADE), "e": lay["total"], "kind": "solid"}]
+    solid = [{"s": lay["total"] - FADE, "e": lay["total"], "kind": "solid"}] if FADE else []
+    music_end = T["A2"][-1]["e"] if T["A2"] else 0
 
     def vsolid(it):
         n = it["e"] - it["s"]
@@ -782,9 +824,10 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
 
     def music(i):
         _check_stop(stop)
-        if i["e"] > lay["total"] - FADE:
-            return {**i, "path": bake_fade(i["path"], (i["e"] - i["s"]) / x.fps, FADE / x.fps, render_dir,
-                                           (lay["total"] - i["s"]) / x.fps)}
+        if i["e"] > music_end - FADE or i.get("in") or i.get("out"):
+            return {**i, "path": bake_fade(i["path"], (i["e"] - i["s"]) / x.fps, min(music_end, FADE) / x.fps,
+                                           render_dir, (music_end - i["s"]) / x.fps,
+                                           i.get("in", 0) / x.fps, i.get("out", 0) / x.fps)}
         return i
 
     def baked(i):
@@ -795,8 +838,17 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
             return {**i, "db": 0}
         return {**i, "path": bake_sfx(i["path"], d, render_dir), "db": 0}
 
+    groups = {}
+    counts = {"video": 0, "audio": 0}
+
+    def linked(item, media, index, clip):
+        if item.get("link"):
+            groups.setdefault(item["link"], []).append((x.n, media, counts[media], index))
+        return clip
+
     def vtrack(items, name=""):
-        clips = "".join(vsolid(i) if i["kind"] == "solid" else vclip(i) for i in items)
+        counts["video"] += bool(items)
+        clips = "".join(linked(i, "video", j, vsolid(i) if i["kind"] == "solid" else vclip(i)) for j, i in enumerate(items, 1))
         return f"<track{tname(name)}><enabled>TRUE</enabled><locked>FALSE</locked>{clips}</track>" if items else ""
 
     def atrack(items, db, name=""):
@@ -809,8 +861,9 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
         for k in range(2 if st else 1):
             attr = (f' currentExplodedTrackIndex="{k}" totalExplodedTrackCount="{2 if st else 1}"'
                     f' premiereTrackType="{"Stereo" if st else "Mono"}"')
-            clips = "".join(x.clip(i["path"], probe(i["path"]), i["s"], i["e"], fx=fx(i),
-                                   audio=(min(k + 1, probe(i["path"]).get("channels", 1)), st)) for i in items)
+            counts["audio"] += 1
+            clips = "".join(linked(i, "audio", j, x.clip(i["path"], probe(i["path"]), i["s"], i["e"], fx=fx(i),
+                                   audio=(min(k + 1, probe(i["path"]).get("channels", 1)), st))) for j, i in enumerate(items, 1))
             out += (f"<track{attr}{tname(name)}>{f'<outputchannelindex>{k + 1}</outputchannelindex>' if st else ''}"
                     f"{clips}<enabled>TRUE</enabled><locked>FALSE</locked></track>")
         return out
@@ -818,8 +871,23 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
     N = track_names(lay)
     videos = (vtrack(T["V1"], N["V1"]) + vtrack(T["V2"], N["V2"]) + "".join(vtrack(tr, n) for tr, n in zip(T["V3"], N["V3"]))
               + vtrack(solid, N["FADE"]))
-    audios = (atrack(T["A1"], s["voice_db"], N["A1"]) + atrack([music(i) for i in T["A2"]], s["music_db"], N["A2"])
+    audios = (atrack(T["A1"], s["voice_db"], N["A1"])
+              + "".join(atrack([music(i) for i in T["A2"] if i.get("lane", 0) == lane], s["music_db"], f"MUSIC {lane+1}") for lane in (0, 1))
               + "".join(atrack([baked(i) for i in tr], 0, n) for tr, n in zip(T["A3"], N["A3"])))
+    links = {}
+    for group in groups.values():
+        if len({g[1] for g in group}) < 2:
+            continue
+        refs = "".join(f"<link><linkclipref>clipitem-{cid}</linkclipref><mediatype>{media}</mediatype>"
+                       f"<trackindex>{track}</trackindex><clipindex>{index}</clipindex></link>"
+                       for cid, media, track, index in group)
+        links.update({str(g[0]): refs for g in group})
+
+    def add_links(match):
+        return match[1] + links.get(match[2], "") + "</clipitem>"
+
+    pattern = r'(<clipitem id="clipitem-(\d+)".*?)</clipitem>'
+    videos, audios = (re.sub(pattern, add_links, xml, flags=re.S) for xml in (videos, audios))
     vfmt = (f"<format><samplecharacteristics><width>{W}</width><height>{H}</height>"
             f"<pixelaspectratio>square</pixelaspectratio>{x.rate}</samplecharacteristics></format>")
     afmt = "<format><samplecharacteristics><depth>16</depth><samplerate>48000</samplerate></samplecharacteristics></format>"
@@ -839,15 +907,17 @@ def export(model: dict, music: list[str], fx: dict, s: dict, log=print, stop=Non
         log(tr("▶ Язык {0} · подготовка медиа и XML", "▶ Language {0} · preparing media and XML",
                "▶ Мова {0} · підготовка медіафайлів і XML").format(lang["name"]))
         lay = layout(lang, li, music, fx, s)
+        if any(not b["voice"] for b in lang["blocks"]):
+            lay["name"] += " NO VOICE"
         xml = to_xml(lay, s, os.path.join(root, "_render"), stop, progress)
-        path = os.path.join(out_dir, f"{lang['name']}.xml")
+        path = os.path.join(out_dir, f"{lay['name']}.xml")
         documents[path] = xml
         log(tr("  {0} · клипов — {1}, длина — {2:.1f} с", "  {0} · clips — {1}, duration — {2:.1f} s",
                "  {0} · кліпів — {1}, тривалість — {2:.1f} с")
             .format(lang["name"], len(lay["tracks"]["V1"]), lay["total"] / lay["fps"]))
         # в общем файле id клипов/файлов у каждой секвенции свои, иначе Premiere склеит чужие ссылки
         seq = re.search(r"<sequence.*</sequence>", xml, re.S).group(0)
-        seqs.append(re.sub(r'id="(file|clipitem)-', rf'id="{li + 1}-\1-', seq))
+        seqs.append(re.sub(r'id="(file|clipitem)-', rf'id="{li + 1}-\1-', seq.replace("<linkclipref>clipitem-", f"<linkclipref>{li+1}-clipitem-")))
     if len(seqs) > 1:  # плюс один XML со всеми языками — секвенциями одного проекта
         path = os.path.join(out_dir, "все языки.xml")
         documents[path] = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5"><project>'

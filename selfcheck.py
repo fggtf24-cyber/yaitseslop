@@ -66,7 +66,7 @@ kf = vt[1].find("clipitem").findall(".//keyframe")
 assert [float(k.findtext("value")) for k in kf] == [50.0, 105.0]  # наезд: 50 % кадра → 105 %
 # аудио как экспортирует Premiere: стерео-озвучка — две дорожки L/R, моно-музыка и моно-звук перехода — по одной
 at = seq.find("media/audio").findall("track")
-assert len(vt) == 2 and [t.get("premiereTrackType") for t in at] == ["Stereo", "Stereo", "Mono", "Mono"], [t.attrib for t in at]
+assert len(vt) == 3 and [t.get("premiereTrackType") for t in at] == ["Stereo", "Stereo", "Mono", "Mono"], [t.attrib for t in at]
 assert [c.findtext("sourcetrack/trackindex") for c in (at[0].find("clipitem"), at[1].find("clipitem"))] == ["1", "2"]
 assert len(at[3].findall("clipitem")) == 2  # 2 склейки
 # замедленный сток: in/out — кадры после смены скорости, а в исходнике занято 6 c (pproTicksOut)
@@ -96,6 +96,9 @@ lang["blocks"][0]["shots"][1]["fx"] = "burn"
 lay = core.layout(lang, 0, mus, fx, {})
 assert len(lay["tracks"]["A3"][0]) == 1 and len(lay["tracks"]["V3"][0]) == 1
 xml = core.to_xml(lay, {}, os.path.join(tmp, "src", "_render"))
+linked = ET.fromstring(xml).findall(".//clipitem[link]")
+assert len(linked) >= 2
+assert all({ref.text for ref in clip.iter("linkclipref")} == {x.get("id") for x in linked} for clip in linked)
 # своя громкость пресета прибавляется к общей и не затирает кадр склейки
 core.set_preset(os.path.join(tmp, "fx"), "burn", "cut", 0.3)
 core.set_preset(os.path.join(tmp, "fx"), "burn", "db", -6)
@@ -158,7 +161,7 @@ bgp, topp = core.render_photo(os.path.join(tmp, "src", "1", "0", "2.jpg"), os.pa
 al = Image.open(topp).getchannel("A")
 bb = Image.open(topp).getbbox()
 assert al.getpixel((bb[0] + 5, 540)) > 0 and al.getpixel((bb[2] - 5, 540)) == 255  # слева тень, справа само фото
-# затухание в конце + имена дорожек: последний сток гаснет прозрачностью, музыка — вшитый fade-out
+# Солид для обоих типов клипа
 L2 = model["langs"][1]
 rd = os.path.join(tmp, "src", "_render")
 root_x = ET.fromstring(core.to_xml(core.layout(L2, 1, mus, fx, {}), {}, rd).split(chr(10), 2)[2])
@@ -166,8 +169,8 @@ vts = root_x.findall("sequence/media/video/track")
 assert [t.get("MZ.TrackName") for t in vts][:2] == ["VIDEO 1", "VIDEO 2"]
 assert [t.get("MZ.TrackName") for t in root_x.findall("sequence/media/audio/track")][:3] == ["VO 1", "VO 1", "MUSIC 1"]
 lastv = vts[0].findall("clipitem")[-1]
-assert [p.findtext("parameterid") for p in lastv.iter("parameter")][-1] == "opacity"
-assert [float(k.findtext("value")) for k in lastv.iter("keyframe")][-2:] == [100.0, 0.0]
+assert vts[-1].get("MZ.TrackName") == "FADE"
+assert [float(k.findtext("value")) for k in vts[-1].iter("keyframe")] == [0, 100]
 mus_last = root_x.findall("sequence/media/audio/track")[2].findall("clipitem")[-1].find("file/pathurl")
 mus_last = mus_last.text if mus_last is not None else ""
 assert "fade2.00.wav" in mus_last, mus_last
@@ -217,12 +220,14 @@ with patch.object(core, "fullhd_clip", side_effect=AssertionError("лишнее 
     fast = ET.parse(core.export(short_model, [], {}, {})[0])
     assert unquote(fast.findtext(".//file/pathurl")).endswith("/1.mp4")
 doc = Path(core.export(short_model, [], {}, {"premiere_fullhd": True})[0])
+assert doc.stem == "qc NO VOICE"
+assert ET.parse(doc).findtext("sequence/name") == doc.stem
 clip = ET.parse(doc).find("sequence/media/video/track/clipitem")
 assert [int(clip.findtext(k)) for k in ("duration", "end", "out", "file/duration")] == [60] * 4
 assert int(clip.findtext("pproTicksOut")) == int(2.4 * core.TICKS)
 assert clip.findtext("file/media/video/samplecharacteristics/width") == "1920"
 assert clip.findtext("file/media/video/samplecharacteristics/height") == "1080"
-assert [e.text for e in clip.iter("effectid")] == ["opacity"]
+assert not list(clip.iter("effectid"))
 copy = core.fullhd_clip(short, str(qc / "_render"), 60, 25)
 assert copy != short and unquote(clip.findtext("file/pathurl")).endswith(Path(copy).name)
 assert core._matches_fullhd(core.probe(copy), 60, 25)
@@ -257,6 +262,11 @@ with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc / 
      patch.object(app.webview, "windows", [Mock()]):
     Path(app.SETTINGS).write_text('{"premiere_fullhd": true}', encoding="utf-8")
     api = app.Api()
+    with patch.object(app, "urlopen") as post:
+        for enabled, mode in [(True, "paragraph"), (False, "default")]:
+            post.return_value.__enter__.return_value.read.return_value = b'{"data":{"id":"ok"}}'
+            assert api.lumean_order("unused", "template", "hello", enabled) == "ok"
+            assert json.loads(post.call_args.args[0].data)["config_override"]["generation_mode"] == mode
     assert not api.s["premiere_fullhd"]
     app._save_json(app.SETTINGS, {**api.s, "premiere_fullhd": True})
     assert app.load()["premiere_fullhd"]
@@ -345,6 +355,12 @@ with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc / 
     api = app.Api()  # перезапуск после скачивания
     assert voice_dirs(api.state()) == selected
     with patch.object(api, "_bg", side_effect=lambda job, callback: job(lambda _: None)):
+        try:
+            api.analyze()
+            raise AssertionError("Сборка без девяти треков")
+        except ValueError as exc:
+            assert "трек" in str(exc)
+        api.s["music"] = [shutil.copyfile(mus[0], os.path.join(tmp, f"song{i}.mp3")) for i in range(9)]
         api.analyze()
     rebuilt = api.state()["model"]
     assert [l["blocks"][0]["voice"] for l in rebuilt["langs"]] == [
@@ -377,7 +393,28 @@ def ends(path):
 start, mid1 = ends(part1)
 mid2, end = ends(part2)
 assert start > mid1 > 0 and abs(mid1 - mid2) < 3 and end == 0, (start, mid1, mid2, end)
+with patch.object(core, "probe", return_value={"duration": 30}):
+    paths = [f"song{i}.mp3" for i in range(9)]
+    cfg = {"audio_levels": {paths[6]: -5}, "crossfade_sec": 4}
+    def timeline_music(seconds):
+        block = {"voice": None, "shots": [{"path": short, "fx": "", "len": seconds}]}
+        return core.layout({"blocks": [block], "name": "3"}, 2, paths, {}, cfg)["tracks"]["A2"]
+    assert len(timeline_music(50)) == 1
+    first, second = timeline_music(51)
+    assert first["db"] == -5 and first["path"] == paths[6] and second["path"] == paths[7]
+    assert first["out"] == second["in"] == first["e"] - second["s"] == 100
+    assert first["lane"] != second["lane"]
+    cfg["crossfade_sec"] = 100
+    assert timeline_music(52)[0]["out"] == 375
+assert ends(core.bake_fade(tone, 2, 0, str(qc), intro=.5, outro=.5)) == (0, 0)
 
+bad = qc / "9.unknown"
+bad.write_bytes(b"broken")
+try:
+    core.validate_media(str(bad), str(qc))
+    raise AssertionError("Неизвестный формат принят")
+except core.MediaError as exc:
+    assert exc.path == str(bad)
 # Исключения только вручную. Ни поиск, ни загрузка не добавляют строк в список. API и сеть подменены.
 db_path = os.path.join(tmp, "выбор.sqlite3")
 db = stocks.Exclusions(db_path)
@@ -439,6 +476,35 @@ with patch.object(stocks, "PER_PAGE", 2), patch.object(stocks, "download", mock_
     r = stocks.run(str(story1), "", str(Path(tmp, "run6")), "unused", 1, exclusions=db)
     assert r["stocks"] == 1 and r["excluded"] == 2 and seen[-1] == "101-hd"
 assert not list(Path(tmp).rglob("*.part"))
+
+with patch.object(stocks, "download", mock_fetch), patch.object(stocks, "search", return_value=[search_result(200)]):
+    few = stocks.run(str(story1), "", str(Path(tmp,"unique")), "unused", 3, exclusions=db, log=lambda _: None)
+    assert few["stocks"] == 1 and few["unfilled"] == 2
+
+with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc/"replace.json")), patch.object(app,"media_server",return_value=0):
+    api = app.Api()
+    project = Path(tmp, "replacement")
+    for slot in ("1", "2"):
+        chapter = project / slot / "0"
+        chapter.mkdir(parents=True)
+        shutil.copyfile(short, chapter / "1.mp4")
+    api.s.update(root=str(project), pexels_key="unused")
+    edit = core.analyze(str(project), [])
+    api.edit(edit, 0)
+    target = str(project / "1/0/1.mp4")
+    other = project / "2/0/1.mp4"
+    def replace_fetch(url, path, stop):
+        shutil.copyfile(short if url=="210-hd" else copy, path)
+        return stocks.file_digest(path)
+    with patch.object(stocks, "download", replace_fetch), patch.object(stocks, "search", return_value=[search_result(210),search_result(211)]):
+        assert target in api.replace_stock(0,0,0,target,"forest")
+    assert Path(target).read_bytes() == Path(copy).read_bytes() and other.read_bytes() == Path(short).read_bytes()
+    with patch.object(stocks, "search", return_value=[]):
+        try:
+            api.replace_stock(0,0,0,target,"missing")
+            raise AssertionError("Пустая выдача не должна менять видео")
+        except ValueError:
+            assert Path(target).read_bytes() == Path(copy).read_bytes()
 
 # Заголовки и команды сценария читаются независимо от языка окна.
 for code, head, query, asset, ext, logtext in [

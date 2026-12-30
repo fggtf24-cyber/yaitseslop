@@ -8,6 +8,8 @@ import random
 import re
 import secrets
 import shutil
+import subprocess
+from urllib.request import Request, urlopen
 import sys
 import tempfile
 import threading
@@ -195,6 +197,7 @@ class Api:
             e.is_file() and core.kind(e.path) == "audio" for e in os.scandir(self.s["root"]))
         return {"settings": {k: self.s[k] for k in core.DEFAULTS}, "root": self.s["root"], "langs": langs, "root_audio": root_audio,
                 "voice_slots": self.s.get("voice_slots", []),
+                "music_paths": music,
                 "music_dir": self.s["music_dir"], "music": [os.path.basename(p) for p in music],
                 "presets": [{"name": p["name"], "overlay": bool(p["overlay"]),
                              "embedded": bool(p["sound"] and p["sound"] == p["overlay"]),
@@ -247,6 +250,74 @@ class Api:
         return {**result, "items": self._excluded.rows()}
 
     # ---------------- стоки по нотбуку
+    def lumean_order(self, key, template, text, paragraphs):
+        if not (key.strip() and template.strip() and text.strip()):
+            raise ValueError("Укажи API-ключ, ID шаблона и текст для озвучки.")
+        payload = {"template_id": template.strip(), "input_text": text,
+                   "config_override": {"generation_mode": "paragraph" if paragraphs else "default"}}
+        req = Request("https://api.lumean.app/api/public/orders", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json", "Accept": "application/json",
+                               "X-API-KEY": key.strip()})
+        try:
+            with urlopen(req, timeout=40) as response:
+                data = json.load(response)
+            order = data.get("data") or data
+            return order.get("id") or order.get("order_id") or ""
+        except HTTPError as exc:
+            raise RuntimeError(f"Lumean HTTP {exc.code}. Проверь ключ, шаблон, баланс и длину текста.") from exc
+
+    def reveal(self, path):
+        if os.path.isfile(path):
+            subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)])
+        elif os.path.isdir(os.path.dirname(path)):
+            os.startfile(os.path.dirname(path))
+
+    def replace_stock(self, li, bi, si, path, query):
+        with self._edit_lock:
+            model = self._model()
+            if not model or model["langs"][li]["blocks"][bi]["shots"][si]["path"] != path:
+                raise ValueError("Клип уже изменился. Выбери его заново.")
+            root = os.path.realpath(model["root"])
+            if os.path.commonpath([root, os.path.realpath(path)]) != root or core.kind(path) != "video":
+                raise ValueError("Выбери видео из папки проекта.")
+            key = self.s["pexels_key"].strip()
+            if not query.strip() or not key:
+                raise ValueError("Укажи запрос и ключ Pexels на вкладке «Стоки».")
+            avoid = [path]
+            for i, lang in enumerate(model["langs"]):
+                if i != li and bi < len(lang["blocks"]) and si < len(lang["blocks"][bi]["shots"]):
+                    avoid.append(lang["blocks"][bi]["shots"][si]["path"])
+                if i != li and any(sh["path"] == path for b in lang["blocks"] for sh in b["shots"]):
+                    raise ValueError("У языков общий файл. Сначала сделай отдельную копию для каждого языка.")
+            folder = os.path.dirname(path)
+            ext = os.path.splitext(path)[1].lower()
+            stats = dict(skipped=0, excluded=0, unfilled=0, stocks=0)
+            messages = []
+
+            def verify(tmp):
+                info = core.probe(tmp)
+                if not info.get("width") or info["duration"] <= 0:
+                    raise ValueError("Pexels вернул повреждённое видео.")
+
+            with tempfile.TemporaryDirectory(dir=folder, prefix="_pexels_") as work:
+                tmp = os.path.join(work, "stock.mp4")
+                stocks._fetch(query.strip(), [tmp], key, self.s["stock_min"], self.s["stock_max_w"],
+                              self._excluded, stats, None, messages.append, avoid, verify)
+                if not stats["stocks"]:
+                    raise ValueError("Нет нового видео. Попробуй другой запрос. " + " ".join(messages[-2:]))
+                if ext != ".mp4":
+                    # Preserve the container and the exact path used by old edits.
+                    converted = os.path.join(work, "converted" + ext)
+                    codec = ["-c:v", "libvpx-vp9", "-deadline", "realtime"] if ext == ".webm" else ["-c:v", "copy"]
+                    result = subprocess.run(["ffmpeg", "-v", "error", "-i", tmp, "-an", *codec, converted],
+                                            capture_output=True, creationflags=core.NOWIN)
+                    if result.returncode:
+                        raise ValueError(f"Не удалось сохранить видео в {ext}. Исходник остался на месте.")
+                    verify(converted)
+                    tmp = converted
+                os.replace(tmp, path)
+            return self.thumbs([path])
+
     def stock_pick(self, what):
         if what == "story":
             d = self._dialog(webview.FileDialog.OPEN, file_types=(tr("Нотбук", "Script", "Сценарій") + " (*.txt;*.md)",
@@ -272,7 +343,10 @@ class Api:
         if miss:
             raise ValueError(tr("Сначала укажи ", "Required fields — ", "Спершу вкажи ") + ", ".join(miss))
         stop = self._stop = threading.Event()
-        self._bg(lambda log: stocks.run(s["stock_story"], s["stock_materials"], s["stock_out"], s["pexels_key"].strip(),
+        out = os.path.normpath(s["stock_out"])
+        if os.path.basename(out).lower() != "stocks":
+            out = os.path.join(out, "Stocks")
+        self._bg(lambda log: stocks.run(s["stock_story"], s["stock_materials"], out, s["pexels_key"].strip(),
                                         int(s["stock_langs"]), float(s["stock_min"]), int(s["stock_max_w"]), log, stop,
                                         self._excluded),
                  "onStocks")
@@ -422,6 +496,10 @@ class Api:
         return self.state()
 
     def shuffle(self):
+        tags = dict(self.s["music_tags"])
+        for i, path in enumerate(self._music()):
+            tags.setdefault(path, i // 3)
+        self.s["music_tags"] = tags
         random.shuffle(self.s["music"])
         self._save()
         return self.state()
@@ -491,15 +569,21 @@ class Api:
                 w.evaluate_js(f"{done}({json.dumps(res, ensure_ascii=False)})")
             except Exception as e:  # noqa: BLE001 — показываем в окне, а не молча
                 traceback.print_exc()
-                w.evaluate_js(f"onFail({json.dumps(str(e))})")
+                message = str(e).strip() or type(e).__name__
+                path = getattr(e, "path", None) or getattr(e, "filename", None)
+                w.evaluate_js(f"onFail({json.dumps(message)}, {json.dumps(path)})")
         threading.Thread(target=run, daemon=True).start()
 
     # ---------------- автообновление с GitHub
-    def check_update(self):
+    def check_update(self, manual=False):
         try:
-            self._upd = update.check() if update.installed() else None
+            result = update.check() if manual or update.installed() else None
+            self._upd = result if update.installed() else None
+            return result
         except Exception:  # noqa: BLE001 — нет интернета / GitHub недоступен: просто молчим
             self._upd = None
+            if manual:
+                raise RuntimeError("GitHub недоступен. Проверь интернет и повтори проверку.")
         return self._upd
 
     def do_update(self):
@@ -523,7 +607,14 @@ class Api:
         bindings = self._voice_bindings
 
         def job(log):
+            core.check_music(self._music(), self.s, max(3, len(core.scan(root, voices))))
             m = core.analyze(root, self._fx_names(), log, voices, self.s["fx_mode"])
+            # Закрепляем теги за файлами, чтобы удаление одного трека не сдвигало остальные языки.
+            tags = dict(self.s["music_tags"])
+            for index, path in enumerate(self._music()):
+                tags.setdefault(path, index // 3)
+            self.s["music_tags"] = tags
+            self._save()
             self.edit(m, 0)
             # Плееру нужны папки уже собранного проекта даже после выбора новой озвучки.
             # Старые версии при откате тоже читают привязки по полному пути.

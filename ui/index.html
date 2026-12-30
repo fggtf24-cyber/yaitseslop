@@ -335,6 +335,20 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
 .toast { position:fixed; left:50%; bottom:24px; translate:-50% 0; width:max-content; max-width:calc(100vw - 48px);
   overflow-wrap:anywhere; background:#2f2f2f; color:#fff; padding:9px 16px; border-radius:8px;
   font-size:14px; box-shadow:0 6px 24px rgba(0,0,0,.3); z-index:99; animation:viewIn .2s both; }
+dialog { margin:auto; width:min(440px,90vw); border:1px solid var(--border); background:var(--bg); color:var(--text); padding:24px; border-radius:14px; box-shadow:0 15px 70px #0004 }
+dialog::backdrop { background:#0007 }
+dialog h2 { font-size:19px; margin:0 0 10px }
+dialog p,.result,.log,.stats,#voiceStatus { user-select:text; overflow-wrap:anywhere; white-space:pre-line }
+dialog p { color:var(--text-2); line-height:1.55; margin:0 0 18px }
+dialog footer,.voice-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+dialog footer { justify-content:flex-end; margin-top:20px }
+#voiceDrop { border:1px dashed var(--border-strong); border-radius:9px; padding:14px; margin:10px 0 }
+#voiceDrop.over { border-color:var(--blue); background:var(--bg-active) }
+#voiceText { width:100%; min-height:96px; resize:vertical; margin:10px 0 }
+#voiceDrop input,dialog input,#voiceText,.trimDb { background:var(--bg-input); border:1px solid var(--border-strong); color:var(--text); padding:7px; border-radius:6px; font:inherit }
+dialog input {width:100%}
+.trimDb {width:76px}
+.clip[data-audio] {cursor:pointer;pointer-events:auto}
 </style>
 </head>
 <body>
@@ -451,6 +465,22 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
         <div id="langRows"></div>
     </div>
 
+    <h2 class="section-title">Озвучка · Lumean</h2>
+    <div class="set-row"><div class="set-text"><div class="set-label">По абзацам</div>
+      <div class="set-desc">ElevenLabs · Разделяй абзацы пустой строкой. Минимальная стоимость считается за каждый абзац.</div></div>
+      <button id="paragraph" class="switch" role="switch" aria-label="По абзацам" data-sw="paragraph_mode"></button></div>
+    <details><summary class="btn btn-secondary">Импорт текста и озвучка</summary>
+      <div id="voiceDrop">
+        <div class="voice-actions"><button class="btn btn-secondary" id="voicePick">Открыть TXT</button>
+        <span class="hint" id="voiceName">или перетащи файл сюда</span></div>
+        <input hidden type="file" id="voiceFile" accept=".txt,text/plain">
+        <textarea id="voiceText" placeholder="Текст для озвучки"></textarea>
+        <div class="voice-actions"><input type="password" id="voiceKey" placeholder="API-ключ Lumean" autocomplete="off">
+        <input id="voiceTemplate" placeholder="ID шаблона ElevenLabs">
+        <button id="voiceOrder" class="btn btn-primary">Создать заказ</button></div>
+        <div class="set-desc" id="voiceStatus">Скачай готовую озвучку из Lumean и выбери её папку выше.</div>
+      </div>
+    </details>
     <h2 class="section-title">Что получится</h2>
     <div class="layers">
       <b>FX 1</b><span>оверлеи переходов (если есть в пресете)</span>
@@ -513,7 +543,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
           <div class="insp" id="insp"></div>
         </div>
       </div>
-      <audio id="aV" preload="auto"></audio><audio id="aM" preload="auto"></audio>
+      <audio crossorigin="anonymous" id="aV" preload="auto"></audio><audio crossorigin="anonymous" id="aM" preload="auto"></audio>
       <div class="tabs-row"><div class="tabs" id="langSeg"></div></div>
       <div class="tl"><div class="tl-labels" id="tlLabels"></div><div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner"></div></div></div>
       <div class="keys" id="keysHint"></div>
@@ -524,7 +554,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <!-- Музыка -->
   <section class="view page" id="view-music" hidden>
     <h1 class="page-title">Музыка</h1>
-    <p class="page-sub">Треки идут подложкой друг за другом в этом порядке, пока не закончится озвучка.</p>
+    <p class="page-sub">Минимум 9 треков, по 3 на язык. Теги определяют, где играет трек. Громкость прибавляется к общей.</p>
     <div class="drop-empty" id="musicEmpty" data-act="pick_music">
       <div class="drop-art"><i data-ic="music"></i></div><div class="drop-title">Выбери папку с музыкой</div>
       <div class="drop-hint">mp3, wav, m4a, flac, ogg</div><button class="btn btn-secondary">Выбрать папку</button>
@@ -532,7 +562,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
     <div id="musicBox" hidden>
       <div class="path"><span class="pi"><i data-ic="music"></i></span><span class="p" id="musicPath"></span><button class="btn btn-ghost" data-act="pick_music">Сменить</button></div>
       <h2 class="section-title">Порядок<button class="btn btn-primary" data-act="shuffle"><i data-ic="shuffle"></i> Перемешать</button></h2>
-      <div class="db" style="--cols:48px minmax(0,1fr)"><div id="musicRows"></div></div>
+      <div class="db" style="--cols:48px minmax(0,1fr) 155px 110px"><div id="musicRows"></div></div>
     </div>
   </section>
 
@@ -555,6 +585,7 @@ kbd { font:500 11.5px/1 inherit; font-family:inherit; color:var(--text); padding
   <section class="view page" id="view-settings" hidden>
     <h1 class="page-title">Настройки</h1>
     <p class="page-sub">Сохраняются сами.</p>
+    <div class="set-row"><div class="set-text" id="updateStatus"></div><button class="btn btn-secondary" id="checkNow">Проверить обновления</button></div>
     <div id="rollbackBox" hidden>
       <h2 class="section-title">Версия программы</h2>
       <div class="set-row">
@@ -1028,6 +1059,8 @@ const SETTINGS = [
   ['Фото'],
   ['photo_start', 'Фото в начале', 'Размер на первом ключе наезда, % от кадра (100 — фото вписано целиком)', '%', 1],
   ['photo_end', 'Фото в конце', 'На последнем ключе: 105 — чуть вылезает за кадр', '%', 1],
+  ['bg_start','Фон в начале','Масштаб фона фотографии на первом кадре','%',1],
+  ['bg_end','Фон в конце','Масштаб фона фотографии на последнем кадре','%',1],
   ['shadow', 'Тень', 'Непрозрачность тени под фото', '%', 5],
   ['shadow_dist', 'Длина тени', 'Насколько тень сдвинута от фото', 'px', 1],
   ['shadow_angle', 'Угол тени', 'Куда падает: 0° — вправо, 90° — вниз, 180° — влево, 270° — вверх', '°', 5],
@@ -1038,8 +1071,8 @@ const SETTINGS = [
   ['voice_db', 'Громкость озвучки', 'Тяни число мышью или кликни и впиши, как в Premiere', 'dB'],
   ['music_db', 'Громкость музыки', '', 'dB'],
   ['sfx_db', 'Громкость звуков переходов', '', 'dB'],
-  ['fade_sec', 'Затухание в конце', 'Музыка уходит в ноль; последний сток гаснет, на фото — чёрный солид 0→100 %. 0 — без затухания', 'с', .5],
-  ['music_per_lang', 'Своя очередь для каждого языка', 'Язык 2 начинает со второго трека, язык 3 — с третьего… чтобы ролики не совпадали'],
+  ['fade_sec','Затухание в конце','Экспоненциальное затухание музыки и чёрный солид 0 → 100 %. 0 отключает затухание','с',.5],
+  ['crossfade_sec','Переход между треками','Продолжительность наложения музыки. 0 — без перехода','с',.5],
 ];
 // горячие клавиши: по умолчанию как в Premiere Pro (Windows); свои — в настройках, хранятся в settings.keys
 const ACTIONS = [
@@ -1072,6 +1105,7 @@ const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padSt
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
 
 function go(v) {
+  if(document.activeElement?.closest('.view')?.id !== 'view-'+v) document.activeElement?.blur();
   if ($('#view-' + v).hidden) $('#views').scrollTop = 0;
   document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.go === v));
   document.querySelectorAll('.view').forEach(x => x.hidden = x.id !== 'view-' + v);
@@ -1096,7 +1130,7 @@ function renderVoiceRows(st) {
     const folder = slots[i] || l?.voice_dir || '';
     const status = l?.voice
       ? `<span class="tag ${l.mismatch ? 'yellow' : 'green'}">${l.voice === 'all' ? tx('весь язык') : esc(l.voice) + ' ' + tx('глав')}</span>`
-      : l ? `<span class="tag red">${tx('нет')}</span>` : '';
+      : l ? `<span class="tag red">${tx('без озвучки')}</span>` : '';
     return `<div class="db-row">
       <div class="name" title="${esc(l?.path || name)}"><span class="dim">${i + 1}.</span> ${esc(name)}</div>
       <div class="dim">${l?.chapters ?? '—'}</div><div class="dim">${l?.videos ?? '—'}</div><div class="dim">${l?.photos ?? '—'}</div>
@@ -1137,8 +1171,9 @@ function render(st) {
   renderVoiceRows(st);
   $('#musicEmpty').hidden = !!st.music_dir; $('#musicBox').hidden = !st.music_dir;
   $('#musicPath').textContent = st.music_dir;
-  $('#musicRows').innerHTML = st.music.map((m, i) => `<div class="db-row"><div class="dim">${i + 1}</div><div class="name">${esc(m)}</div></div>`).join('')
-    || `<div class="db-empty">${tx('В папке нет аудио')}</div>`;
+  drawMusic();
+  syncParagraph();
+  $('#updateStatus').textContent = 'Яйцеслоп ' + st.version;
   $('#fxRows').innerHTML = st.presets.map(p => `<div class="db-row fxr" draggable="true" data-fxname="${esc(p.name)}"><div class="grip" title="${esc(tx('Тащи, чтобы поменять порядок'))}">${ic('grip')}</div><div class="name">${ic('sparkles')} ${esc(p.name)}</div><div class="dim">${p.embedded ? tx('из видео') : esc(p.sound)}</div>
     <div>${p.overlay ? `<span class="tag purple">${tx('есть')}</span>` : `<span class="tag gray">${tx('нет')}</span>`}</div>
     <div><button class="btn btn-ghost" style="height:26px;padding:0 8px" data-cutedit="${esc(p.name)}">${ic('scissors')} ${tx('кадр {0} из {1}', Math.round(p.cut * S.settings.fps), Math.max(1, Math.round(p.dur * S.settings.fps)))}</button></div>
@@ -1154,17 +1189,18 @@ function render(st) {
   $('#buildHint').textContent = !st.langs.length ? tx('Сначала выбери папку') : [
     num(st.langs.length, 'язык', 'языка', 'языков'), st.music.length ? num(st.music.length, 'трек', 'трека', 'треков') : tx('без музыки'),
     st.presets.length ? num(st.presets.length, 'переход', 'перехода', 'переходов') : tx('без переходов'), noVoice ? `⚠ ${tx('без озвучки')} · ${noVoice}` : ''].filter(Boolean).join(' · ');
-  if (!$('#settings').children.length) renderSettings();
+  renderSettings();
   renderStock();
 }
 function renderStock() {
   const k = S.stock, path = (p, hint) => p ? esc(p) : `<span style="color:var(--text-3)">${hint}</span>`;
   $('#stStory').innerHTML = path(k.stock_story, tx('Выбери .txt или .md со строками «### Глава», «Пошуковий запит» и «Файл».'));
   $('#stMaterials').innerHTML = path(k.stock_materials, tx('не выбрана — тогда строки «Файл» пропустятся'));
-  $('#stOut').innerHTML = path(k.stock_out, tx('не выбрана — сюда лягут папки языков 1, 2, 3…'));
+  const destination=k.stock_out && (base(k.stock_out).toLowerCase()==='stocks'?k.stock_out:k.stock_out+'/Stocks');
+  $('#stOut').innerHTML = path(destination,'Выбери папку — внутри появится Stocks');
   document.querySelectorAll('[data-st]').forEach(i => { if (document.activeElement !== i) i.value = k[i.dataset.st]; });
   const miss = [!k.stock_story && tx('нотбук'), !k.stock_out && tx('папку для стоков'), !k.pexels_key && tx('ключ Pexels')].filter(Boolean);
-  $('#stockHint').textContent = miss.length ? tx('Укажи {0}', miss.join(', ')) : `${num(k.stock_langs, 'язык', 'языка', 'языков')} → ${base(k.stock_out)}`;
+  $('#stockHint').textContent = miss.length ? tx('Укажи {0}', miss.join(', ')) : `${num(k.stock_langs, 'язык', 'языка', 'языков')} → ${base(destination)}`;
   $('#bStock').textContent = k.stock_out ? '✓' : '';
 }
 function onStocks(r) {
@@ -1312,7 +1348,7 @@ async function changeExclusions(action, key) {
 }
 $('#exTokens').oninput = toggleExclusionControls;
 $('#exTokens').onkeydown = e => {
-  if (e.key === 'Enter' && e.ctrlKey && !$('#exAdd').disabled) { e.preventDefault(); changeExclusions('text'); }
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!$('#exAdd').disabled) changeExclusions('text'); }
 };
 $('#exAdd').onclick = () => changeExclusions('text');
 $('#exFiles').onclick = () => changeExclusions('files');
@@ -1326,6 +1362,8 @@ function renderSettings() {
     : `<div class="set-row"><div class="set-text"><div class="set-label">${tx(label)}</div>${desc ? `<div class="set-desc">${tx(desc)}</div>` : ''}</div>
       ${unit === 'dB' ? `<span class="hot" data-db="${k}"></span>` : unit === undefined ? `<button class="switch${S.settings[k] ? ' on' : ''}" role="switch" aria-label="${esc(tx(label))}" aria-checked="${!!S.settings[k]}" data-sw="${k}"></button>`
         : `<label class="num"><input type="number" step="${step}" min="0" data-k="${k}" value="${S.settings[k]}"><span style="width:24px">${tx(unit)}</span></label>`}</div>`).join('');
+  const paths = [...new Set([...S.music_paths, ...(MODEL?.langs || []).flatMap(l=>l.blocks.map(b=>b.voice).filter(Boolean))])];
+  if(paths.length) $('#settings').insertAdjacentHTML('beforeend','<h2 class="section-title">Громкость отдельных треков</h2>'+paths.map(p=>`<div class="set-row"><div class="set-text" title="${esc(p)}">${esc(base(p))}<div class="set-desc">${esc(p)}</div></div>${levelInput(p)}</div>`).join(''));
   renderKeys();
   drawHots();
 }
@@ -1355,6 +1393,7 @@ document.addEventListener('keydown', e => {  // перехват сочетан�
 
 // ---------------------------------------------------------------- модель и правки
 async function setModel(m) {
+  clearExport();
   pause(); MODEL = m; LAY = null; CUR = 0; SEL = null; UNDO = []; REDO = []; PPS = 0; PH = 0;
   $('#tlEmpty').hidden = true; $('#tlBox').hidden = false;
   $('#bTl').textContent = '●';
@@ -1385,8 +1424,12 @@ async function commit(undoable = true, prev = null) {
   } catch (e) {
     if (request !== editRequest || model !== MODEL) return;
     toast(tx('Ошибка') + ' · ' + (e.message || e));
-    if (undoable) { MODEL = JSON.parse(UNDO.pop()); return commit(false); }
+    if (undoable) { UNDO.splice(UNDO.lastIndexOf(prev),1); MODEL=JSON.parse(prev); return commit(false); }
     return;
+  }
+  if(!SEL){
+    const first=at(LAY.tracks.V1,PH);
+    if(first) SEL={bi:first.bi,si:first.si};
   }
   if (!PPS) fitZoom();
   sfxPreload();
@@ -1398,16 +1441,21 @@ function change(fn) {  // любая правка: снимок для Ctrl+Z �
   REDO = [];
   commit(true, prev);
 }
-function undo() {
-  if (!UNDO.length) return toast(tx('Отменять нечего'));
-  REDO.push(JSON.stringify(MODEL));
-  MODEL = JSON.parse(UNDO.pop()); SEL = null; commit(false);
+async function historyStep(from,to,empty) {
+  if(!from.length) return toast(tx(empty));
+  const entry=from.pop();
+  if(typeof entry==='string'){
+    to.push(JSON.stringify(MODEL)); MODEL=JSON.parse(entry); SEL=null;
+  } else {
+    to.push({key:entry.key,value:S.settings[entry.key]});
+    S.settings[entry.key]=entry.value;
+    await api.set(entry.key,entry.value);
+    renderSettings(); drawMusic(); syncParagraph();
+  }
+  await commit(false);
 }
-function redo() {
-  if (!REDO.length) return toast(tx('Возвращать нечего'));
-  UNDO.push(JSON.stringify(MODEL));
-  MODEL = JSON.parse(REDO.pop()); SEL = null; commit(false);
-}
+function undo(){return historyStep(UNDO,REDO,'Отменять нечего')}
+function redo(){return historyStep(REDO,UNDO,'Возвращать нечего')}
 // ---- склейки: roll — граница двух соседних кадров одной главы едет, сумма длин не меняется, озвучка не плывёт
 const MINF = () => Math.max(2, Math.round(LAY.fps * .2));
 function trimInfo(ci) {
@@ -1519,7 +1567,8 @@ function rows() {
   // имена дорожек — те же, что уйдут в Premiere (core.track_names)
   for (let i = T.V3.length - 1; i >= 0; i--) out.push({ id: 'V' + (3 + i), name: 'FX ' + (i + 1), items: T.V3[i], h: 36 });
   out.push({ id: 'V2', name: 'VIDEO 2', items: T.V2, h: 76 }, { id: 'V1', name: 'VIDEO 1', items: T.V1, h: 88, trims: true }, { id: 'FX', cuts: true, h: 30 },
-    { id: 'A1', name: 'VO 1', items: T.A1, h: 44 }, { id: 'A2', name: 'MUSIC 1', items: T.A2, h: 44 });
+    {id:'A1',name:'VO 1',items:T.A1,h:44}, {id:'A2',name:'MUSIC 1',items:T.A2.filter(i=>!i.lane),h:44});
+  if(T.A2.some(i=>i.lane)) out.push({id:'M2',name:'MUSIC 2',items:T.A2.filter(i=>i.lane),h:44});
   T.A3.forEach((tr, i) => out.push({ id: 'A' + (3 + i), name: 'SFX ' + (i + 1), items: tr, h: 32 }));
   if (!T.A3.length) out.push({ id: 'A3', name: 'SFX 1', items: [], h: 32 });
   return out;
@@ -1540,10 +1589,10 @@ function drawTimeline() {
   $('#langSeg').innerHTML = MODEL.langs.map((l, i) => `<button class="${i === CUR ? 'on' : ''}" data-lang="${i}">${/^\d+$/.test(l.name) ? tx('Язык') + ' ' : ''}${esc(l.name)}</button>`).join('');
   const sec = LAY.total / LAY.fps, x = f => f / LAY.fps * PPS, W = Math.ceil(x(LAY.total)) + 36;
   const bad = LAY.tracks.V1.filter(i => i.speed && (i.speed > 400 || i.speed < 25)).length;
-  $('#tlStats').innerHTML = [fmt(sec), num(LAY.tracks.V1.length, 'клип', 'клипа', 'клипов'),
+  $('#tlStats').innerHTML = [fmt(sec), 'Стоки · '+LAY.tracks.V1.filter(i=>i.kind==='video').length, 'Фото · '+LAY.tracks.V2.length,
     num(LAY.cuts.length, 'склейка', 'склейки', 'склеек'),
     num(LAY.cuts.filter(c => c.fx).length, 'переход', 'перехода', 'переходов'),
-    bad && `<span class="tag red">⚠ ${tx('Клипов со скоростью вне 25–400% — {0}', bad)}</span>`,
+    bad && `<span class="tag red">⚠ ${tx('Клипов со скоростью вне 25–400% — {0}', bad)} · Проверь длительность озвучки и количество стоков</span>`,
     !LAY.tracks.A1.length && `<span class="tag yellow">${tx('без озвучки')}</span>`
   ].filter(Boolean).join(' · ');
   const R = rows();
@@ -1562,12 +1611,13 @@ function drawTimeline() {
       LAY.cuts.forEach((c, i) => html += `<div class="cut${c.fx ? '' : ' none'}${rollable[i] ? ' roll' : ''}${SEL && SEL.cut && SEL.bi === c.bi && SEL.si === c.si ? ' sel' : ''}"
         style="left:${x(c.t)}px" data-cut="${i}" title="${esc(c.fx || tx('без перехода'))} · ${tx(rollable[i] ? 'тащи — сдвинуть склейку' : 'граница главы')}"></div>`);
     } else for (const it of r.items) {
-      const isShot = it.bi !== undefined, sel = isShot && SEL && !SEL.cut && SEL.bi === it.bi && SEL.si === it.si;
+      const isShot = it.bi !== undefined, audio=['voice','music'].includes(it.kind);
+      const sel = audio ? SEL?.audio===it.kind && SEL.start===it.s : isShot && SEL && !SEL.cut && SEL.bi === it.bi && SEL.si === it.si;
       const th = isShot && THUMBS[it.path] ? `background-image:url(${THUMBS[it.path]});` : '';
       const sp = it.speed ? `<span class="sp${it.speed > 400 || it.speed < 25 ? ' bad' : ''}">${Math.round(it.speed)}%</span>` : '';
       const name = it.kind === 'top' ? base(it.path) : it.kind === 'photo' ? tx('блюр-фон') : base(it.path);
       html += `<div class="clip k-${it.kind}${isShot ? ' shot' : ''}${sel ? ' sel' : ''}" style="left:${x(it.s)}px;width:${Math.max(2, x(it.e - it.s) - 1)}px;${th}"
-        ${isShot ? `data-bi="${it.bi}" data-si="${it.si}"` : ''} title="${esc(base(it.path))}"><span class="cn">${it.kind === 'top' ? ic('image') + ' ' : ''}${esc(name)}</span>${sp}</div>`;
+        ${isShot ? `data-bi="${it.bi}" data-si="${it.si}"` : audio ? `data-audio="${it.kind}" data-start="${it.s}"` : ''} title="${esc(base(it.path))}"><span class="cn">${it.kind === 'top' ? ic('image') + ' '  : ''}${esc(name)}</span>${sp}</div>`;
     }
     html += '</div>';
   }
@@ -1588,6 +1638,12 @@ function fxSelect(cur) {
 function drawInspector() {
   const el = $('#insp');
   if (!SEL) { el.innerHTML = `<span class="d">${tx('Выбери кадр на VIDEO 1 или VIDEO 2 либо ромбик ✦ между кадрами')}</span>`; return; }
+  if(SEL.audio){
+    const audio=LAY.tracks[SEL.audio==='voice'?'A1':'A2'].find(i=>i.s===SEL.start);
+    if(!audio){SEL=null;return drawInspector()}
+    el.innerHTML=`<div class="grow"><div class="t">${esc(base(audio.path))}</div><div class="d">${SEL.audio==='voice'?'Озвучка':'Музыка'} · ${((audio.e-audio.s)/LAY.fps).toFixed(2)} с</div></div>${levelInput(audio.path)}`;
+    return;
+  }
   const it = LAY.tracks.V1.find(i => i.bi === SEL.bi && i.si === SEL.si);
   if (!it) { SEL = null; return drawInspector(); }
   const len = (it.e - it.s) / LAY.fps, sh = shot(SEL), first = flatIndex(SEL) === 0;
@@ -1603,10 +1659,12 @@ function drawInspector() {
     el.innerHTML = `${THUMBS[it.path] ? `<img src="${THUMBS[it.path]}">` : ''}
       <div class="grow"><div class="t">${esc(base(it.path))}</div>
       <div class="d">${it.kind === 'video' ? tx('сток · {0} с на таймлайне · скорость {1}%', len.toFixed(2), it.speed) : tx('фото · {0} с · блюр-фон + тень + наезд', len.toFixed(2))}${sh.len ? ' · ' + tx('длина задана руками') : ''}</div></div>
-      ${first ? '' : `<span class="d">${tx('Переход')}</span>${fxSelect(sh.fx)}`}
+      ${first ? '' : `<span class="d">${tx('Переход перед клипом')}</span>${fxSelect(sh.fx)}`}
+      ${it.kind==='video'?'<button class="btn btn-secondary" id="replaceStock">Заменить клип</button>':''}
       <button class="btn btn-ghost" id="mvL" title="←">${ic('arrowL')}</button><button class="btn btn-ghost" id="mvR" title="→">${ic('arrowR')}</button>
       <button class="btn btn-secondary" id="delShot" title="Del">${tx('Удалить')}</button>`;
   }
+  if($('#replaceStock')) $('#replaceStock').onclick=()=>replaceStock(it);
   const fs = $('#fxSel'); if (fs) fs.onchange = () => change(() => { shot(SEL).fx = fs.value; });
   const r = $('#fxRnd'); if (r) r.onclick = () => change(() => { shot(SEL).fx = randomFx(SEL); });
   const d = $('#delShot'); if (d) d.onclick = () => removeShot(SEL);
@@ -1614,7 +1672,7 @@ function drawInspector() {
   const rr = $('#mvR'); if (rr) rr.onclick = () => nudge(1);
 }
 function nudge(dir) {
-  if (!SEL || SEL.cut) return;
+  if (!SEL || SEL.cut || SEL.audio) return;
   const k = flatIndex(SEL) + dir;
   if (k < 0 || k > total() - 1) return;
   moveShot(SEL, k);
@@ -1625,6 +1683,10 @@ let drag = null, scrub = false, trim = null, LASTCUT = null;
 const timeAt = e => (e.clientX - $('#tlInner').getBoundingClientRect().left) / PPS * LAY.fps;
 $('#tlInner').addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
+  const audio=e.target.closest('[data-audio]');
+  if(audio){
+    pause(); SEL={audio:audio.dataset.audio,start:+audio.dataset.start}; return drawTimeline();
+  }
   const cut = e.target.closest('[data-cut]');
   if (cut) {  // ромбик или край кадра: клик — выбрать склейку, тащить — сдвинуть её, двойной клик — авто-длина
     const ci = +cut.dataset.cut, now = performance.now();
@@ -1678,7 +1740,7 @@ $('#tlInner').addEventListener('pointerup', () => {
   if (trim) {
     const t = trim; trim = null;
     if (t.moved) return rollCut(t.ci, t.t);
-    const c = LAY.cuts[t.ci]; SEL = { bi: c.bi, si: c.si, cut: true }; seek(c.t); return drawTimeline();
+    const c = LAY.cuts[t.ci]; seek(c.t); SEL = { bi: c.bi, si: c.si, cut: true }; return drawTimeline();
   }
   if (!drag) return;
   const d = drag; drag = null;
@@ -1691,27 +1753,32 @@ $('#tlInner').addEventListener('pointerup', () => {
   if (d.k === flatIndex(d.sel)) return drawTimeline();
   moveShot(d.sel, d.k);
 });
-$('#tlScroll').addEventListener('wheel', e => {
+$('.tl').addEventListener('wheel', e => {
   if (!LAY) return;
   const sc = $('#tlScroll');
   if (e.ctrlKey || e.altKey) {  // Alt+колесо — зум как в Premiere, Ctrl+колесо (и щипок тачпада) — тоже
     e.preventDefault();
     return zoomBy(Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * .0025), e.clientX - sc.getBoundingClientRect().left);
   }
-  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); sc.scrollLeft += e.deltaY; }  // колесо — прокрутка по времени
+  if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){
+    e.preventDefault();
+    const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?sc.clientWidth:1);
+    if(sc.scrollWidth>sc.clientWidth) sc.scrollLeft+=delta;
+    else seek(PH+delta/PPS*LAY.fps);
+  }
 }, { passive: false });
 const step = n => { if (PLAY) pause(); seek(Math.round(PH) + n); };
 const DO = {
   play: () => PLAY ? pause() : play(1), stop: () => pause(), shuttleR: () => play(-1), shuttleF: () => play(1),
   frameB: () => step(-1), frameF: () => step(1), frameB5: () => step(-5), frameF5: () => step(5),
   prevEdit: () => jumpCut(-1), nextEdit: () => jumpCut(1), start: () => seek(0), end: () => seek(LAY.total - 1),
-  nudgeL: () => nudge(-1), nudgeR: () => nudge(1), del: () => SEL && !SEL.cut && removeShot(SEL),
+  nudgeL: () => nudge(-1), nudgeR: () => nudge(1), del: () => SEL && !SEL.cut && !SEL.audio && removeShot(SEL),
   extend: extendEdit, fx: fxAtCut, undo, redo,
   zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(1 / 1.25), fit: () => { fitZoom(); drawTimeline(); },
   deselect: () => { SEL = null; drawTimeline(); },
 };
 document.addEventListener('keydown', e => {
-  if ($('#view-timeline').hidden || !MODEL || e.target.matches('input:not([type=range]), select, textarea')) return;
+  if (document.querySelector("dialog[open]") || $('#view-timeline').hidden || !MODEL || e.target.matches('input:not([type=range]), select, textarea')) return;
   const c = combo(e); if (!c) return;
   const a = ACTIONS.find(([id]) => binds(id).includes(c));
   if (!a) return;
@@ -1738,12 +1805,12 @@ function hotSet(h, v, save) {
 function drawHots() {
   if (!S) return;
   document.querySelectorAll('.hot').forEach(h => { if (!h.querySelector('input')) h.textContent = dbText(hotGet(h)); });
-  aV.volume = Math.min(1, gainOf(S.settings.voice_db)); aM.volume = Math.min(1, gainOf(S.settings.music_db));
 }
 function setDb(k, v, save) {
+  if(!dbStart.has(k)) dbStart.set(k,S.settings[k]);
   S.settings[k] = Math.max(-60, Math.min(12, Math.round(v * 10) / 10));
   drawHots();
-  if (save) api.set(k, S.settings[k]);
+  if(save){ saveSetting(k,S.settings[k],dbStart.get(k)); dbStart.delete(k); }
 }
 document.addEventListener('pointerdown', e => {
   const h = e.target.closest('.hot');
@@ -1895,6 +1962,8 @@ window.addEventListener('resize', () => { if (LAY && !$('#view-timeline').hidden
 // ponytail: превью примерное — без рендера; скорость через playbackRate, фото через CSS (блюр/тень/наезд как в экспорте)
 let PH = 0, PLAY = null;
 const decks = [$('#dA'), $('#dB')], ov = $('#ov'), aV = $('#aV'), aM = $('#aM');
+const musicPlayers=[aM,new Audio()];
+musicPlayers[1].crossOrigin='anonymous';
 const murl = p => S.media + encodeURIComponent(p);
 const at = (list, t) => list.find(i => i.s <= t && t < i.e);
 let PX = {};  // исходник → прокси (качество ½ ⅓ ¼); пусто — играем исходники
@@ -1995,8 +2064,7 @@ function frame(play) {
   const t = PH, fps = LAY.fps, T = LAY.tracks, st = S.settings, v = at(T.V1, t), R = PLAY ? PLAY.r : 1;
   const bg = $('#pBg'), wrap = $('#pTopWrap'), img = $('#pTop');
   const FF = Math.max(0, Math.round((+st.fade_sec || 0) * fps));
-  const fk = FF ? 1 - progress(t, Math.max(0, LAY.total - FF), LAY.total) : 1;
-  $('#pFade').style.opacity = FF && v && v.e === LAY.total ? progress(t, Math.max(v.s, v.e - FF), v.e) : 0;
+  $('#pFade').style.opacity = FF ? progress(t, Math.max(0, LAY.total-FF), LAY.total) : 0;
   $('#stEmpty').hidden = !!v;
   if (v && v.kind === 'video') {
     const nxt = T.V1.find(i => i.s >= v.e && i.kind === 'video');
@@ -2015,6 +2083,7 @@ function frame(play) {
     const sa = st.shadow_angle * Math.PI / 180, sd = st.shadow_dist * k;  // как в render_photo: длина + угол + размытие
     img.style.filter = `drop-shadow(${Math.cos(sa) * sd}px ${Math.sin(sa) * sd}px ${st.shadow_blur * k}px rgba(0,0,0,${st.shadow / 100}))`;
     const zoom = v.e - v.s === 1 ? 0 : progress(t, v.s, v.e);
+    bg.style.transform=`scale(${(st.bg_start+(st.bg_end-st.bg_start)*zoom)/100})`;
     wrap.style.transform = `scale(${(+st.photo_start + (st.photo_end - st.photo_start) * zoom) / 100})`;
   }
   const o = T.V3.map(l => at(l, t)).find(Boolean);
@@ -2024,13 +2093,23 @@ function frame(play) {
     const nx = T.V3.flat().filter(i => i.s > t).sort((a, b) => a.s - b.s)[0];
     if (nx && ov.dataset.p !== nx.path) { setSrc(ov, nx.path); try { ov.currentTime = 0; } catch (_) {} }
   }
-  for (const [el, list, vol] of [[aV, T.A1, Math.min(1, gainOf(st.voice_db))], [aM, T.A2, Math.min(1, gainOf(st.music_db)) * fk]]) {
-    const a = at(list, t);
-    if (a) { el.volume = vol; syncEl(el, a.path, (t - a.s) / fps, R, play); } else stopEl(el);
+  const end=T.A2.at(-1)?.e || 0;
+  for(const [idx,el] of [aV,...musicPlayers].entries()){
+    const item=idx ? T.A2.find(i=>i.lane===idx-1 && i.s<=t && t<i.e) : at(T.A1,t);
+    if(!item){stopEl(el);continue}
+    let volume=gainOf((idx?st.music_db:st.voice_db)+(item.db||0));
+    if(idx){
+      if(item.in) volume*=Math.sin(Math.PI/2*progress(t,item.s,item.s+item.in));
+      if(item.out) volume*=Math.cos(Math.PI/2*progress(t,item.e-item.out,item.e));
+      if(FF) volume*=Math.exp(-11.512925*progress(t,Math.max(0,end-FF),end));
+    }
+    gainTo(el,volume);
+    syncEl(el,item.path,(t-item.s)/fps,R,play);
   }
 }
 function updatePH(follow) {
   if (!LAY) return;
+  if(follow) selectAtCursor();
   const ph = $('#ph'), x = PH / LAY.fps * PPS, sc = $('#tlScroll');
   if (ph) ph.style.left = x + 'px';
   const c = PH / LAY.fps;
@@ -2074,7 +2153,7 @@ function drawPlayButton() {
 }
 function pause() {
   PLAY = null;
-  [...decks, ov, aV, aM].forEach(stopEl); sfxStop();
+  [...decks, ov, aV, ...musicPlayers].forEach(stopEl); sfxStop();
   drawPlayButton();
   frame(false); updatePH();
 }
@@ -2082,6 +2161,7 @@ function seek(t) {
   PH = Math.max(0, Math.min(t, LAY.total - 1));
   if (PLAY) { Object.assign(PLAY, { t0: performance.now(), p0: PH, last: PH }); if (PLAY.dir > 0) sfxResume(); }
   else sfxStop();
+  selectAtCursor();
   frame(!!PLAY); updatePH();
 }
 const jumpCut = dir => {
@@ -2137,7 +2217,17 @@ function onDone(r) {
     <button class="btn btn-secondary" style="margin-top:10px" data-open="${esc(r.dir)}">${tx('Открыть папку')}</button>
     <button class="btn btn-ghost" style="margin-top:10px" data-diag="1" title="${esc(tx('6 маленьких XML по одной фиче — импортируй по очереди, тот, что не откроется, и есть причина'))}">${tx('Premiere не открывает? Тестовые XML')}</button></div></div>`);
 }
-function onFail(e) { busy(false); $('#stockStop').hidden = true; status('Ошибка', 'error'); drawUpdate(); if (!jobView?.querySelector('.result')) return toast(e); showResult(() => `<div class="callout err"><span class="emoji">${ic('alert')}</span><div>${esc(e)}</div></div>`); }
+function onFail(error,path) {
+  busy(false); $('#stockStop').hidden=true; status('Ошибка','error'); drawUpdate();
+  const message=String(error?.message||error||'Неизвестная ошибка');
+  const help=path ? 'Проверь, что файл открывается, и при необходимости замени его.' :
+    jobView?.id==='view-stocks' ? 'Проверь ключ Pexels, интернет и доступ к папке загрузки.' :
+    jobView?.id==='view-settings' ? 'Проверь интернет и доступ на запись в папку программы.' :
+    'Проверь исходники, место на диске и доступ к папке проекта.';
+  if(path) ask('Ошибка чтения файла',message,'Показать в папке','','Закрыть').then(ok=>{if(ok)api.reveal(path)});
+  if(!jobView?.querySelector('.result')) return toast(message+' · '+help);
+  showResult(()=>'<div class="callout err"><div><b>'+esc(message)+'</b><br>'+help+'</div></div>');
+}
 
 document.addEventListener('click', async e => {
   if (e.target.closest('[data-diag]')) {
@@ -2155,12 +2245,12 @@ document.addEventListener('click', async e => {
   const act = e.target.closest('[data-act]');
   if (act) { const st = await api[act.dataset.act](); if (st.msg) toast(st.msg); return render(st); }
   const del = e.target.closest('[data-del]');
-  if (del && confirm(tx('Удалить пресет «{0}»?', del.dataset.del))) return render(await api.delete_preset(del.dataset.del));
+  if (del && await ask(tx('Удалить пресет «{0}»?', del.dataset.del))) return render(await api.delete_preset(del.dataset.del));
   const bk = e.target.closest('[data-bind]'); if (bk) { REBIND = bk.dataset.bind; return renderKeys(); }
   const ub = e.target.closest('[data-unbind]');
   if (ub) return saveKeys(m => m[ub.dataset.unbind].splice(+ub.dataset.i, 1));
   const sw = e.target.closest('[data-sw]');
-  if (sw) { const v = !sw.classList.contains('on'); sw.classList.toggle('on', v); sw.setAttribute('aria-checked', String(v)); S.settings[sw.dataset.sw] = v; api.set(sw.dataset.sw, v); }
+  if (sw) { const v = !sw.classList.contains('on'); sw.classList.toggle('on', v); sw.setAttribute('aria-checked', String(v)); saveSetting(sw.dataset.sw, v); }
 });
 document.addEventListener('change', e => {
   const st = e.target.dataset.st;
@@ -2170,10 +2260,14 @@ document.addEventListener('change', e => {
   }
   const k = e.target.dataset.k; if (!k) return;
   const v = parseFloat(e.target.value);
-  if (isFinite(v) && v >= (k === 'fps' ? 1 : 0)) { S.settings[k] = v; api.set(k, v); } else e.target.value = S.settings[k];
+  if (isFinite(v) && v >= (k === 'fps' ? 1 : 0)) { saveSetting(k, v); } else e.target.value = S.settings[k];
 });
 $('#buildBtn').onclick = async () => {
-  if (MODEL && !confirm(tx('Собрать заново? Правки на таймлайне сбросятся.'))) return;
+  if(!musicReady()) {
+    go('music');
+    return toast('Нужно минимум '+(langCount()*3)+' треков, по 3 на каждый язык. Проверь теги.');
+  }
+  if (MODEL && !await ask('Собрать заново?', 'Правки на таймлайне сбросятся.', 'Собрать заново')) return;
   startJob('Собираю…', 'build', !!MODEL);
   try { await api.analyze(); } catch (e) { onFail(e.message || e); }
 };
@@ -2197,7 +2291,7 @@ $('#stockStop').onclick = () => { api.stock_stop(); toast(tx('Останавли
 // ---------------------------------------------------------------- обновления с GitHub
 $('#rollbackBtn').onclick = async () => {
   const target = $('#rollbackVersion').value;
-  if (!target || !confirm(tx('Вернуться к версии {0}? Яйцеслоп перезапустится. Проекты, настройки, пресеты и список исключений сохранятся.', target))) return;
+  if (!target || !await ask(tx('Вернуться к версии {0}? Яйцеслоп перезапустится. Проекты, настройки, пресеты и список исключений сохранятся.', target))) return;
   pause(); busy(true, 'Откат…');
   try {
     await api.rollback(target);
@@ -2234,6 +2328,135 @@ window.addEventListener('pywebviewready', async () => {
   $('#ver').textContent = 'v' + st.version;
   if (st.updatable) checkUpdate();
 });
+function ask(title,body='',ok='Подтвердить',input='',cancel='Отмена'){
+  const d=document.createElement('dialog');
+  d.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2><p>${esc(body)}</p>
+    ${input?`<input autofocus required placeholder="${esc(input)}">`:''}
+    <footer><button class="btn btn-secondary" type="button">${esc(cancel)}</button>
+    <button class="btn btn-primary" value="ok">${esc(ok)}</button></footer></form>`;
+  document.body.append(d);
+  d.querySelector('button').onclick=()=>d.close();
+  return new Promise(resolve=>{
+    d.onclose=()=>{
+      const field=d.querySelector('input');
+      resolve(d.returnValue==='ok' ? (field?field.value.trim():true) : false);
+      d.remove();
+    };
+    d.showModal();
+  });
+}
+function clearExport(){
+  const result=$('#view-timeline .result');
+  resultViews.delete(result); result.hidden=true; result.replaceChildren();
+}
+function selectAtCursor(){
+  const i=at(LAY.tracks.V1,PH);
+  if(!i || (SEL && !SEL.cut && SEL.bi===i.bi && SEL.si===i.si)) return;
+  SEL={bi:i.bi,si:i.si};
+  document.querySelectorAll('#tlInner .sel').forEach(el=>el.classList.remove('sel'));
+  document.querySelectorAll(`#tlInner .shot[data-bi="${i.bi}"][data-si="${i.si}"]`).forEach(el=>el.classList.add('sel'));
+  drawInspector();
+}
+async function replaceStock(it){
+  if(jobBusy) return;
+  pause();
+  const li=CUR, model=MODEL;
+  const query=await ask('Заменить клип?',`Pexels · ${base(it.path)} · ${lang().name}. Файл будет перезаписан только для этого языка. Отменить замену нельзя.`,'Заменить','Запрос для Pexels');
+  if(!query || model!==MODEL) return;
+  busy(true,'Загружаю клип…');
+  try{
+    for(const deck of decks) if(deck.dataset.p===it.path){
+      deck.removeAttribute('src'); delete deck.dataset.u; delete deck.dataset.p; deck.load();
+    }
+    const result=await api.replace_stock(li,it.bi,it.si,it.path,query);
+    if(MODEL!==model) return;
+    THUMBS[it.path]=result[it.path]; clearExport();
+    await setQuality(S.settings.preview_q);
+    await commit(false);
+    toast('Клип заменён');
+  }catch(e){frame(false);toast(e.message||String(e))}
+  finally{busy(false)}
+}
+const dbStart=new Map();
+async function saveSetting(key,value,previous=S.settings[key]){
+  if(MODEL && previous!==value){UNDO.push({key,value:previous}); REDO=[]}
+  S.settings[key]=value;
+  await api.set(key,value);
+}
+function levelInput(path){
+  return `<label><input class="trimDb" type="number" step="0.5" min="-60" max="12" value="${S.settings.audio_levels[path]??0}" data-level="${esc(path)}"> dB</label>`;
+}
+const tagAt=(p,i)=>S.settings.music_tags[p]??Math.floor(i/3);
+const langCount=()=>Math.max(3,S.langs.length);
+function musicReady(){
+  return Array.from({length:langCount()},(_,i)=>S.music_paths.filter((p,j)=>tagAt(p,j)===i).length).every(n=>n>=3);
+}
+function drawMusic(){
+  const tags=Array.from({length:langCount()},(_,i)=>['Польский','Испанский','Португальский'][i]||S.langs[i]?.name||String(i+1));
+  const rows=S.music_paths.map((p,i)=>({p,i,tag:tagAt(p,i)})).sort((a,b)=>a.tag-b.tag);
+  $('#musicRows').innerHTML=rows.map(({p,i,tag},n)=>`<div class="db-row"><div class="dim">${n+1}</div>
+    <div class="name">${esc(base(p))}</div><div class="insp" style="margin:0;padding:0;min-height:0;background:none">
+    <select data-tag="${i}">${tags.map((name,j)=>`<option value="${j}" ${tag===j?'selected':''}>${esc(tx(name))}</option>`).join('')}
+    <option value="-1" ${tag<0||tag>=tags.length?'selected':''}>Без тега</option></select></div>${levelInput(p)}</div>`).join('') || '<div class="db-empty">В папке нет аудио</div>';
+}
+document.addEventListener('change',async e=>{
+  const el=e.target, {level,tag}=el.dataset;
+  if(level){
+    const value=Math.min(12,Math.max(-60,Number(el.value)||0));
+    await saveSetting('audio_levels',{...S.settings.audio_levels,[level]:value});
+    if(MODEL) await commit(false);
+  } else if(tag!==undefined){
+    const map=Object.fromEntries(S.music_paths.map((p,i)=>[p,tagAt(p,i)]));
+    map[S.music_paths[+tag]]=+el.value;
+    await saveSetting('music_tags',map);
+  } else return;
+  drawMusic(); renderSettings();
+});
+function syncParagraph(){
+  const el=$('#paragraph'), v=S.settings.paragraph_mode;
+  el.classList.toggle('on',v); el.setAttribute('aria-checked',String(v));
+}
+async function importVoice(file){
+  if(!file) return;
+  if(!file.name.toLowerCase().endsWith('.txt')) return toast('Нужен текстовый файл .txt');
+  try{
+    const bytes=await file.arrayBuffer();
+    let text;
+    try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+    catch{text=new TextDecoder('windows-1251').decode(bytes)}
+    $('#voiceText').value=text; $('#voiceName').textContent=file.name;
+  }catch(e){toast('Не удалось прочитать TXT · '+e.message)}
+}
+$('#voicePick').onclick=()=>$('#voiceFile').click();
+$('#voiceFile').onchange=e=>{importVoice(e.target.files[0]);e.target.value=''};
+const drop=$('#voiceDrop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');importVoice(e.dataTransfer.files[0])};
+$('#voiceOrder').onclick=async()=>{
+  const text=$('#voiceText').value, key=$('#voiceKey').value, template=$('#voiceTemplate').value;
+  const mode=S.settings.paragraph_mode;
+  if(!text.trim()||!key.trim()||!template.trim()) return toast('Нужны текст, API-ключ и ID шаблона');
+  if(!await ask('Отправить текст в Lumean?',`Платный заказ · ${text.length} символов. ${mode?'По абзацам, минимум оплаты за каждый абзац.':'Сплошной текст.'}`,'Создать заказ')) return;
+  $('#voiceOrder').disabled=true;
+  const label=$('#voiceStatus');
+  label.textContent='Создаю заказ…';
+  try{
+    const id=await api.lumean_order(key,template,text,mode);
+    label.textContent='Заказ создан '+id+'. Скачай озвучку из Lumean и выбери её папку выше.';
+  }catch(e){label.textContent=(e.message||String(e))+' Проверь заказы в Lumean перед повторной отправкой.'}
+  finally{$('#voiceOrder').disabled=false}
+};
+$('#checkNow').onclick=async()=>{
+  const button=$('#checkNow'), label=$('#updateStatus');
+  button.disabled=true; label.textContent='Проверяю…';
+  try{
+    availableUpdate=await api.check_update(true);
+    label.textContent=availableUpdate?'Доступна версия '+availableUpdate.version:'Обновлений нет · '+S.version;
+    if(S.updatable) drawUpdate();
+  }catch(e){label.textContent=e.message||String(e)}
+  finally{button.disabled=false}
+};
 </script>
 </body>
 </html>

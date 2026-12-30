@@ -164,6 +164,11 @@ class Exclusions:
             db.execute("DELETE FROM excluded WHERE key=?", (key,))
             db.execute("UPDATE stock_titles SET custom='' WHERE key=?", (key,))
 
+    def source_id(self, digest):
+        with closing(sqlite3.connect(self.path)) as db:
+            row = db.execute("SELECT video_id FROM sources WHERE digest=?", (digest,)).fetchone()
+            return row[0] if row else None
+
     def blocked(self, vid: str, digest: str | None = None) -> bool:
         with closing(sqlite3.connect(self.path)) as db:
             return db.execute("SELECT 1 FROM excluded WHERE key=? OR digest=? LIMIT 1", ("id:" + vid, digest)).fetchone() is not None
@@ -196,10 +201,10 @@ def download(url: str, path: str, stop=None) -> str:
 
 
 def pick(videos: list[dict], n: int, min_dur: float) -> list[dict]:
-    """n вариантов: сначала ролики от min_dur секунд, не хватило — добираем короткими, совсем мало — по кругу."""
+    """Сначала выбираем ролики от min_dur секунд, затем короткие без повторов."""
     longs = [v for v in videos if (v.get("duration") or 0) >= min_dur]
     longs += [v for v in videos if v not in longs][:max(0, n - len(longs))]
-    return [longs[i % len(longs)] for i in range(n)] if longs else []
+    return longs[:n]
 
 
 def best_file(video: dict, max_w: int) -> dict:
@@ -240,25 +245,20 @@ def _candidates(query, key, min_dur, max_w, exclusions, stats, stop, log):
         page += 1
 
 
-def _fetch(query, paths, key, min_dur, max_w, exclusions, stats, stop, log):
+def _fetch(query, paths, key, min_dur, max_w, exclusions, stats, stop, log, avoid=(), verify=None):
     todo = [p for p in paths if not os.path.isfile(p)]
     stats["skipped"] += len(paths) - len(todo)
     if not todo:
         return
     log(f"  [⬇] «{query}»")
     candidates = _candidates(query, key, min_dur, max_w, exclusions, stats, stop, log)
-    good = []
+    used = {file_digest(p) for p in [*paths, *avoid] if os.path.isfile(p)}
+    ids = {exclusions.source_id(d) for d in used} if exclusions else set()
     for i, p in enumerate(paths):
         if os.path.isfile(p):
-            # При повторном запуске сохраняем порядок вариантов по языкам.
-            skipped = next(candidates, None)
-            if skipped:
-                good.append(skipped)
             continue
         while not (stop and stop.is_set()):
             choice = next(candidates, None)
-            if not choice and good:
-                choice = good.pop(0)  # как раньше, не хватило разных вариантов — по кругу из разрешённых
             if not choice:
                 if not (stop and stop.is_set()):
                     stats["unfilled"] += 1
@@ -267,7 +267,7 @@ def _fetch(query, paths, key, min_dur, max_w, exclusions, stats, stop, log):
                            "  [!] Для мови {0} немає доступних відео за запитом «{1}»").format(i + 1, query))
                 break
             vid, video, variant = choice
-            if exclusions and vid and exclusions.blocked(vid):
+            if vid and (vid in ids or (exclusions and exclusions.blocked(vid))):
                 stats["excluded"] += 1
                 continue
             tmp = p + ".part"
@@ -275,9 +275,13 @@ def _fetch(query, paths, key, min_dur, max_w, exclusions, stats, stop, log):
                 digest = download(variant["link"], tmp, stop)
                 if stop and stop.is_set():
                     return
+                if not isinstance(digest, str) or not digest:
+                    digest = file_digest(tmp)
+                if digest in used:
+                    continue
+                if verify:
+                    verify(tmp)
                 if exclusions:
-                    if not isinstance(digest, str) or not digest:
-                        digest = file_digest(tmp)
                     if exclusions.blocked(vid, digest):
                         stats["excluded"] += 1
                         log(tr("      Пропускаю совпадение с файлом из исключений", "      Skipping a match on the exclusion list",
@@ -292,7 +296,8 @@ def _fetch(query, paths, key, min_dur, max_w, exclusions, stats, stop, log):
             finally:
                 if os.path.exists(tmp):
                     os.remove(tmp)
-            good.append(choice)
+            used.add(digest)
+            ids.add(vid)
             stats["stocks"] += 1
             short = tr(" · короче минимума", " · below minimum length", " · коротше за мінімум") if (video.get("duration") or 0) < min_dur else ""
             number = f" · ID {vid}" if vid else ""
