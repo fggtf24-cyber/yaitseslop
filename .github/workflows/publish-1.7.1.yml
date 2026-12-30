@@ -1,0 +1,51 @@
+name: Build Yaitseslop 1.7.1 installer
+on:
+  push:
+    branches: [release/publish-1.7.1]
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: aa4ba40194c1b7044472286faab8cbd2b214ccba
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build and verify Windows installer
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne 'aa4ba40194c1b7044472286faab8cbd2b214ccba') { throw 'Unexpected release target' }
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          ./installer/build.ps1
+          $exe = Get-Item dist/Yaitseslop-Setup-1.7.1.exe
+          if ($exe.VersionInfo.ProductVersion -notmatch '^1\.7\.1(\.0)?$') { throw 'Wrong installer version' }
+          Get-FileHash $exe.FullName
+      - name: Publish and verify release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $notes = @'
+          Объединены изменения 1.7.0 и [1.6.5 от Seekychale](https://github.com/Seekychale/YaitseSlop-1.6.5).
+          
+          - Озвучка Lumean по языкам с выбором шаблона, расчётом стоимости и скачиванием записей.
+          - Режим «По абзацам» включён по умолчанию. Повторная нарезка сохраняет оригиналы.
+          - Импорт текста из TXT, перетаскивание и вставка из буфера обмена.
+          - Правки таймлайна и экспорта XML для Premiere Pro.
+          
+          Для обновления закройте Яйцеслоп и запустите Yaitseslop-Setup-1.7.1.exe, выбрав прежнюю папку установки.
+          '@
+          $notes | Set-Content -Encoding utf8 notes.md
+          $file = 'Yaitseslop-Setup-1.7.1.exe'
+          gh release create v1.7.1 "dist/$file" --target aa4ba40194c1b7044472286faab8cbd2b214ccba --title "Яйцеслоп 1.7.1" --notes-file notes.md --latest
+          if ($LASTEXITCODE) { throw 'Release failed' }
+          $r = gh release view v1.7.1 --json url,assets,tagName,isDraft,isPrerelease | ConvertFrom-Json
+          if (!$r -or $r.isDraft -or $r.isPrerelease -or $r.assets.name -notcontains $file) { throw 'Missing release or asset' }
+          gh release download v1.7.1 -p $file -D verify
+          if ((Get-FileHash "verify/$file").Hash -ne (Get-FileHash "dist/$file").Hash) { throw 'Hash mismatch' }
+          $r.assets.url
+          $r.url
