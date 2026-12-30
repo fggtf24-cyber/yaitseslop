@@ -9,7 +9,6 @@ import re
 import secrets
 import shutil
 import subprocess
-from urllib.request import Request, urlopen
 import sys
 import tempfile
 import threading
@@ -25,6 +24,13 @@ from core import tr
 import stocks
 import update
 
+
+def _voice_module():
+    update.restore_lumean()
+    import lumean
+    return lumean
+
+
 HERE = os.path.dirname(os.path.abspath(sys.argv[0]))
 # ffmpeg из установщика лежит в tools/ffmpeg/bin — ставим его первым в PATH, иначе берётся системный
 os.environ["PATH"] = os.path.join(HERE, "tools", "ffmpeg", "bin") + os.pathsep + os.environ.get("PATH", "")
@@ -35,6 +41,7 @@ PXLOCK = threading.Lock()
 # вкладка «Стоки» (бывший sorter.py): пути и параметры живут в settings.json
 STOCK = {"stock_story": "", "stock_materials": "", "stock_out": "", "pexels_key": "",
          "stock_langs": 3, "stock_min": 15, "stock_max_w": 1920}
+LUMEAN = {"lumean_key": "", "lumean_out": "", "lumean_slots": []}
 MIME = {".mov": "video/mp4", ".m4v": "video/mp4", ".mkv": "video/webm",
         ".avif": "image/avif", ".webp": "image/webp", ".jfif": "image/jpeg"}
 
@@ -86,19 +93,25 @@ def media_server(allowed) -> int:
 
 
 def load() -> dict:
-    s = {**core.DEFAULTS, "root": "", "music_dir": "", "music": [], "voices": {}, **STOCK}
+    s = {**core.DEFAULTS, "root": "", "music_dir": "", "music": [], "voices": {}, **STOCK, **LUMEAN, "lumean_slots": []}
     try:
         with open(SETTINGS, encoding="utf-8") as f:
-            s.update(json.load(f))
+            saved = json.load(f)
+            s.update(saved)
+            if "blur_zoom" in saved:
+                for key in ("bg_start", "bg_end"):
+                    s[key] = saved.get(key, saved["blur_zoom"])
     except (OSError, ValueError):
         pass
-    # В 1.5.0–1.5.1 True сохранялось автоматически даже без выбора пользователя.
     if not s.get("fast_xml_default"):
-        s["premiere_fullhd"] = core.DEFAULTS["premiere_fullhd"]
+        s["premiere_fullhd"] = False
         s["fast_xml_default"] = True
     if "music_level" in s:  # до 1.1 громкость музыки была в % — переводим в dB
         lv = float(s.pop("music_level") or 0)
         s.setdefault("music_db", round(20 * math.log10(lv / 100), 1) if lv > 0 else -60.0)
+    if not s["root"] and s["stock_out"] and os.path.isdir(s["stock_out"]):
+        sub = os.path.join(s["stock_out"], "Stocks")
+        s["root"] = sub if os.path.isdir(sub) else s["stock_out"]
     return s
 
 
@@ -205,6 +218,7 @@ class Api:
                              "media": p["overlay"] or p["sound"], "snd": p["sound"], "video": bool(p["overlay"]), "dur": p["dur"], "cut": p["cut"], "db": p["db"]}
                             for p in sorted(core.presets(PRESETS), key=lambda p: self._fx_names().index(p["name"]))],
                 "model": self._model(), "media": self.media, "stock": {k: self.s[k] for k in STOCK},
+                "lumean": {k: self.s[k] for k in LUMEAN},
                 "version": update.version(), "updatable": update.installed(), "rollbacks": update.rollback_versions(),
                 "downloadable_rollback": update.downloadable_rollback(),
                 "excluded": self._excluded.rows()}
@@ -250,22 +264,6 @@ class Api:
         return {**result, "items": self._excluded.rows()}
 
     # ---------------- стоки по нотбуку
-    def lumean_order(self, key, template, text, paragraphs):
-        if not (key.strip() and template.strip() and text.strip()):
-            raise ValueError("Укажи API-ключ, ID шаблона и текст для озвучки.")
-        payload = {"template_id": template.strip(), "input_text": text,
-                   "config_override": {"generation_mode": "paragraph" if paragraphs else "default"}}
-        req = Request("https://api.lumean.app/api/public/orders", data=json.dumps(payload).encode(),
-                      headers={"Content-Type": "application/json", "Accept": "application/json",
-                               "X-API-KEY": key.strip()})
-        try:
-            with urlopen(req, timeout=40) as response:
-                data = json.load(response)
-            order = data.get("data") or data
-            return order.get("id") or order.get("order_id") or ""
-        except HTTPError as exc:
-            raise RuntimeError(f"Lumean HTTP {exc.code}. Проверь ключ, шаблон, баланс и длину текста.") from exc
-
     def reveal(self, path):
         if os.path.isfile(path):
             subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)])
@@ -320,12 +318,18 @@ class Api:
 
     def stock_pick(self, what):
         if what == "story":
-            d = self._dialog(webview.FileDialog.OPEN, file_types=(tr("Нотбук", "Script", "Сценарій") + " (*.txt;*.md)",
+            d = self._dialog(webview.FileDialog.OPEN, file_types=(tr("Нотбук", "Script", "Сценарій") + " (*.txt)", "Markdown (*.md)",
                                                                     tr("Все файлы", "All files", "Усі файли") + " (*.*)"))
         else:
             d = self._dialog(webview.FileDialog.FOLDER)
         if d and what in ("story", "materials", "out"):
             self.s["stock_" + what] = d[0]
+            if what == "out" and os.path.isdir(d[0]):
+                out = os.path.normpath(d[0])
+                if os.path.basename(out).lower() != "stocks":
+                    out = os.path.join(out, "Stocks")
+                os.makedirs(out, exist_ok=True)
+                self.s["root"] = out
             self._save()
         return self.state()
 
@@ -354,6 +358,150 @@ class Api:
     def stock_stop(self):
         if getattr(self, "_stop", None):
             self._stop.set()
+
+    # ---------------- автоозвучка через Lumean API
+    def lumean_set(self, key, value):
+        if key in LUMEAN:
+            self.s[key] = value
+            self._save()
+
+    def _lumean_slot(self, slot):
+        slots = self.s.setdefault("lumean_slots", [])
+        if not isinstance(slot, int) or not 0 <= slot < 12:
+            raise ValueError("Invalid Lumean slot")
+        while len(slots) <= slot:
+            slots.append({"text_path": "", "template_id": "", "template_name": ""})
+        return slots[slot]
+
+    def lumean_import_text(self, slot, name, text):
+        import hashlib
+        item = self._lumean_slot(slot)
+        name = os.path.basename(name)
+        if not name.lower().endswith((".txt", ".md")) or not text.strip():
+            raise ValueError("Перетащи непустой файл TXT или MD.")
+        folder = os.path.join(HERE, "_scripts", str(slot), hashlib.sha256(text.encode()).hexdigest()[:16])
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        item["text_path"] = path
+        self._save()
+        return self.state()
+
+    def lumean_pick_text(self, slot):
+        d = self._dialog(webview.FileDialog.OPEN, file_types=(tr("Текст озвучки", "Voiceover script", "Текст озвучення") + " (*.txt)", "Markdown (*.md)",
+                                                                tr("Все файлы", "All files", "Усі файли") + " (*.*)"))
+        if d:
+            self._lumean_slot(slot)["text_path"] = d[0]
+            self._save()
+        return self.state()
+
+    def lumean_clear_text(self, slot):
+        self._lumean_slot(slot)["text_path"] = ""
+        self._save()
+        return self.state()
+
+    def lumean_pick_out(self):
+        d = self._dialog(webview.FileDialog.FOLDER)
+        if d:
+            self.s["lumean_out"] = d[0]
+            self._save()
+        return self.state()
+
+    def lumean_templates(self):
+        return _voice_module().templates(self.s.get("lumean_key", ""))
+
+    def lumean_estimate(self, items):
+        return _voice_module().estimate_batch(self.s.get("lumean_key", ""), items)
+
+    def lumean_run(self, items):
+        key = self.s.get("lumean_key", "").strip()
+        out_dir = self.s.get("lumean_out", "").strip()
+        if not key:
+            raise ValueError(tr("Укажи API-ключ Lumean", "Enter your Lumean API key", "Вкажи API-ключ Lumean"))
+        if not out_dir:
+            d = self._dialog(webview.FileDialog.FOLDER)
+            if not d:
+                return False
+            out_dir = self.s["lumean_out"] = d[0]
+            self._save()
+        stop = self._lumean_stop = threading.Event()
+
+        def job(log):
+            res = _voice_module().generate_batch(key, items, out_dir, log, stop)
+            folders = res.get("voice_folders") or {}
+            if folders:
+                slots = self.s.setdefault("voice_slots", [])
+                for k, folder in folders.items():
+                    slot = int(k)
+                    if 0 <= slot < 12:
+                        while len(slots) <= slot:
+                            slots.append("")
+                        slots[slot] = folder
+                self._save()
+            return res
+
+        self._bg(job, "onLumean")
+        return True
+
+    def lumean_download(self, items):
+        key = self.s.get("lumean_key", "").strip()
+        out_dir = self.s.get("lumean_out", "").strip()
+        if not key:
+            raise ValueError(tr("Укажи API-ключ Lumean", "Enter your Lumean API key", "Вкажи API-ключ Lumean"))
+        if not out_dir:
+            d = self._dialog(webview.FileDialog.FOLDER)
+            if not d:
+                return False
+            out_dir = self.s["lumean_out"] = d[0]
+            self._save()
+        stop = self._lumean_stop = threading.Event()
+
+        def job(log):
+            res = _voice_module().download_recent(key, items or [], out_dir, log, stop)
+            folders = res.get("voice_folders") or {}
+            if folders:
+                slots = self.s.setdefault("voice_slots", [])
+                for k, folder in folders.items():
+                    slot = int(k)
+                    if 0 <= slot < 12:
+                        while len(slots) <= slot:
+                            slots.append("")
+                        slots[slot] = folder
+                self._save()
+            return res
+
+        self._bg(job, "onLumean")
+        return True
+
+    def lumean_stop(self):
+        if getattr(self, "_lumean_stop", None):
+            self._lumean_stop.set()
+
+    def lumean_resplit(self, items):
+        pairs = []
+        vslots = self.s.get("voice_slots") or []
+        for it in items or []:
+            slot = int(it.get("slot", 0))
+            text_path = it.get("text_path") or ""
+            voice_dir = vslots[slot] if 0 <= slot < len(vslots) else ""
+            if text_path and voice_dir and os.path.isdir(voice_dir):
+                pairs.append({"slot": slot, "label": it.get("label") or str(slot + 1),
+                              "text_path": text_path, "voice_dir": voice_dir})
+        if not pairs:
+            raise ValueError(tr("Прикрепи текст и подключи папку озвучки хотя бы для одного языка",
+                                "Attach a script and voice-over folder for at least one language",
+                                "Прикріпи текст і підключи папку озвучення хоча б для однієї мови"))
+        stop = self._lumean_stop = threading.Event()
+        def split(log):
+            result = _voice_module().resplit_batch(pairs, log, stop)
+            for row in result["done"]:
+                if vslots[row["slot"]] == row["original"]:
+                    vslots[row["slot"]] = row["voice_dir"]
+            self._save()
+            return result
+        self._bg(split, "onLumeanResplit")
+        return True
 
     def use_root(self, path):
         """Скачанное — сразу в «Сборку»."""
@@ -398,6 +546,14 @@ class Api:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             _save_json(path, model)
             return layout
+
+    def layout_lang(self, model, li):
+        """Посчитать раскладку языка li без перезаписи edit.json (для предзагрузки в фоне)."""
+        with self._edit_lock:
+            root = model["root"]
+            if not root or root != self.s["root"]:
+                return None
+            return core.layout(model["langs"][li], li, self._music(), self._fx(), self.s)
 
     def thumbs(self, paths):
         out = {}
@@ -567,6 +723,8 @@ class Api:
             try:
                 res = job(log)
                 w.evaluate_js(f"{done}({json.dumps(res, ensure_ascii=False)})")
+            except core.LumeanCancelled:
+                w.evaluate_js(f"{done}({{cancelled:true}})")
             except Exception as e:  # noqa: BLE001 — показываем в окне, а не молча
                 traceback.print_exc()
                 message = str(e).strip() or type(e).__name__
@@ -596,6 +754,9 @@ class Api:
     def rollback(self, target):
         update.rollback(target)
         return update.version()
+
+    def update_log(self, refresh=False):
+        return update.changelog(bool(refresh))
 
     def restart_app(self):
         update.restart()
@@ -663,7 +824,7 @@ if __name__ == "__main__":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Yaitseslop.App")
     api = Api()
     win = webview.create_window(tr("Яйцеслоп", "Yaitseslop", "Яйцеслоп"), os.path.join(HERE, "ui", "index.html"), js_api=api,
-                                width=1280, height=820, min_size=(900, 600))
+                                width=1280, height=820, min_size=(900, 600), maximized=True)
     if os.name == "nt":
         win.events.shown += taskbar_icon
     win.events.closing += lambda: api.stop_proxies()

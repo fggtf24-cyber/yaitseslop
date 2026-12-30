@@ -29,13 +29,13 @@ DEFAULTS = {
     "theme": "system",
     "language": "ru",
     "fps": 25,
-    "premiere_fullhd": False,  # FFmpeg подготавливает отдельные клипы с размером и длительностью секвенции
     "photo_pct": 85,       # длина фото в % от средней длины стока в главе (0 — держать photo_sec)
     "photo_sec": 5.0,      # длина фото, если в главе нет стоков (или photo_pct = 0)
     "photo_start": 50,     # наезд на фото: размер на первом ключе, % от кадра (фото вписано в кадр целиком = 100)
     "photo_end": 105,      # … и на последнем — чуть вылезает за кадр
     "fade_sec": 2.0,
     "blur": 40,            # радиус блюра фона
+    "premiere_fullhd": False,
     "darken": 45,          # затемнение фона, %
     "shadow": 60,          # непрозрачность тени, %
     "shadow_dist": 22,     # длина тени (сдвиг от фото), px в Full HD
@@ -433,6 +433,10 @@ def cover(info: dict) -> float:
     return math.ceil(max(W / w, H / h) * 10000) / 100
 
 
+class LumeanCancelled(Exception):
+    pass
+
+
 class ExportCancelled(Exception):
     pass
 
@@ -468,17 +472,17 @@ def _matches_fullhd(info: dict, frames: int, fps: int) -> bool:
             and info.get("codec") == "h264" and info.get("pix_fmt") == "yuv420p")
 
 
-def fullhd_clip(src: str, render_dir: str, frames: int, fps: int, stop=None) -> str:
+def fullhd_clip(src: str, render_dir: str, frames: int, fps: int, stop=None, source_seconds=None) -> str:
     """Отдельный исходник под размер, частоту и длину клипа. В Premiere он идёт при 100% без Time Remap."""
     _check_stop(stop)
     info = probe(src)
     if frames < 1 or fps < 1 or info["duration"] <= 0 or "width" not in info:
         raise ValueError(tr("Не удалось определить длительность видео ", "Could not determine the video duration for ",
                             "Не вдалося визначити тривалість відео ") + str(src))
-    if _matches_fullhd(info, frames, fps) and os.path.splitext(src)[1].lower() in (".mp4", ".mov", ".m4v"):
+    if source_seconds is None and _matches_fullhd(info, frames, fps) and os.path.splitext(src)[1].lower() in (".mp4", ".mov", ".m4v"):
         return src
     st = os.stat(src)
-    spec = (os.path.normcase(os.path.abspath(src)), st.st_size, st.st_mtime_ns, frames, fps, W, H, 2)
+    spec = (os.path.normcase(os.path.abspath(src)), st.st_size, st.st_mtime_ns, frames, fps, W, H, 2, source_seconds)
     uid = hashlib.sha256(repr(spec).encode()).hexdigest()[:16]
     d = os.path.join(render_dir, "video")
     os.makedirs(d, exist_ok=True)
@@ -498,7 +502,7 @@ def fullhd_clip(src: str, render_dir: str, frames: int, fps: int, stop=None) -> 
     size = (f"crop=w='max(1,round(iw*min(1,{W}/{H}/dar)))':h='max(1,round(ih*min(1,dar*{H}/{W})))':"
             "x='trunc((iw-ow)/(2*hsub))*hsub':y='trunc((ih-oh)/(2*vsub))*vsub':exact=1,"
             f"scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p")
-    factor = frames / (fps * info["duration"])
+    factor = frames / (fps * (source_seconds or info["duration"]))
     timing = f"settb=AVTB,setpts=(PTS-STARTPTS)*{factor:.15g},fps={fps}:start_time=0:round=near"
     # Замедление дублирует уже уменьшенные кадры, ускорение отбрасывает лишние до масштабирования.
     vf = f"{size},{timing}" if factor >= 1 else f"{timing},{size}"
@@ -631,6 +635,30 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
     F = lambda t: int(round(t * fps))
     v1, v2, a1, cuts = [], [], [], []
     pos = 0.0  # секунды; кадры считаем от накопленной суммы, чтобы не копилась ошибка округления
+    # Выравнивание скорости видео между главами (когда глав с озвучкой несколько).
+    voiced_blocks = []
+    for b in lang["blocks"]:
+        v_dur = probe(b["voice"])["duration"] if b["voice"] else None
+        if v_dur:
+            paths = [sh["path"] for sh in b["shots"]]
+            is_v = [kind(p) == "video" for p in paths]
+            nat = [probe(p)["duration"] if iv else s["photo_sec"] for p, iv in zip(paths, is_v)]
+            voiced_blocks.append((v_dur, is_v, nat))
+    global_speed = None
+    global_photo = float(s["photo_sec"])
+    if len(voiced_blocks) > 1:
+        tot_voice = sum(vd for vd, _, _ in voiced_blocks)
+        tot_vn = sum(n for _, ivs, ns in voiced_blocks for n, iv in zip(ns, ivs) if iv)
+        tot_nv = sum(ivs.count(True) for _, ivs, _ in voiced_blocks)
+        tot_nph = sum(ivs.count(False) for _, ivs, _ in voiced_blocks)
+        pct = float(s["photo_pct"]) or 0.0
+        if pct and tot_nv and tot_nph:
+            k = pct / 100.0
+            global_photo = k * tot_voice / (tot_nv + k * tot_nph)
+        if tot_vn > 0:
+            tot_rest = max(1.0, tot_voice - global_photo * tot_nph)
+            global_speed = max(50.0, min(140.0, 100.0 * tot_vn / tot_rest))
+
     for bi, b in enumerate(lang["blocks"]):
         voice = probe(b["voice"]) if b["voice"] else None
         if voice:
@@ -638,15 +666,30 @@ def layout(lang: dict, li: int, music: list[str], fx: dict, s: dict) -> dict:
         paths = [sh["path"] for sh in b["shots"]]
         is_v = [kind(p) == "video" for p in paths]
         nat = [probe(p)["duration"] if iv else s["photo_sec"] for p, iv in zip(paths, is_v)]
-        lens = fit(nat, is_v, voice["duration"] if voice else None, s["photo_sec"], [sh.get("len") for sh in b["shots"]],
-                   float(s["photo_pct"]) or None)
+        fixed = [sh.get("len") for sh in b["shots"]]
+        ph_sec, pct_arg = s["photo_sec"], (float(s["photo_pct"]) or None)
+        if global_speed is not None and voice and not any(fixed):
+            v_sum = sum(n for n, iv in zip(nat, is_v) if iv)
+            nph = is_v.count(False)
+            if v_sum > 0 and nph > 0:
+                ideal_v = 100.0 * v_sum / global_speed
+                ideal_ph = (voice["duration"] - ideal_v) / nph
+                lo_ph, hi_ph = max(1.5, global_photo * 0.5), max(global_photo * 1.8, 12.0)
+                ph_sec = max(lo_ph, min(hi_ph, ideal_ph))
+                pct_arg = None
+                nat = [n if iv else ph_sec for n, iv in zip(nat, is_v)]
+        lens = fit(nat, is_v, voice["duration"] if voice else None, ph_sec, fixed, pct_arg)
+        max_spd = max(110.0, global_speed * 1.15) if global_speed is not None else None
         for si, (sh, iv, n, ln) in enumerate(zip(b["shots"], is_v, nat, lens)):
             a, e = F(pos), F(pos + ln)
             pos += ln
             if e <= a:
                 continue
+            spd = round(100 * n / ((e - a) / fps), 2) if iv else None
+            if spd is not None and max_spd is not None and spd > max_spd and not sh.get("len"):
+                spd = round(max_spd, 2)
             it = {"s": a, "e": e, "path": sh["path"], "kind": "video" if iv else "photo", "bi": bi, "si": si,
-                  "speed": round(100 * n / ((e - a) / fps), 2) if iv else None}
+                  "speed": spd}
             v1.append(it)
             if not iv:
                 v2.append({**it, "kind": "top"})
@@ -807,11 +850,15 @@ def to_xml(lay: dict, s: dict, render_dir: str, stop=None, progress=None) -> str
                 progress(video_index, video_count)
             # Переход на последней склейке можно обрезать, но нельзя менять его скорость.
             length = max(1, round(info["duration"] * x.fps)) if overlay else n
-            path = fullhd_clip(src, render_dir, length, x.fps, stop)
+            used = n * (it.get("speed") or 100) / (100 * x.fps)
+            trim = used if not overlay and used < info["duration"] - .5 / x.fps else None
+            path = fullhd_clip(src, render_dir, length, x.fps, stop, trim)
             return x.clip(path, probe(path), it["s"], it["e"], blend=blend, name=os.path.basename(src))
         sp = it.get("speed") or 100
         retimed = abs(sp - 100) > 0.05
-        return x.clip(src, info, it["s"], it["e"], src_frames=info["duration"] * x.fps if retimed else n,
+        used_frames = min(info["duration"] * x.fps, n * sp / 100.0)
+        trimmed = used_frames < info["duration"] * x.fps - 0.5
+        return x.clip(src, info, it["s"], it["e"], src_frames=used_frames if (retimed or trimmed) else n,
                       fx=motion(cover(info)) + (speed(sp) if retimed else ""), blend=blend)
 
     FADE = max(0, min(lay["total"], round(float(s["fade_sec"]) * lay["fps"])))
@@ -959,8 +1006,7 @@ def diag(model: dict, li: int, music: list[str], fx: dict, s: dict) -> str:
     os.makedirs(out, exist_ok=True)
     for name, tr in parts.items():
         with open(os.path.join(out, f"{name}.xml"), "w", encoding="utf-8") as f:
-            cfg = {**s, "premiere_fullhd": False} if name.startswith(("1 ", "2 ")) else s
-            f.write(to_xml({**lay, "name": name, "tracks": {**empty, **tr}}, cfg, os.path.join(model["root"], "_render")))
+            f.write(to_xml({**lay, "name": name, "tracks": {**empty, **tr}}, s, os.path.join(model["root"], "_render")))
     return out
 
 

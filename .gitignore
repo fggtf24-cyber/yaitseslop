@@ -3,6 +3,7 @@
 !/.gitignore
 !/app.py
 !/core.py
+!/lumean.py
 !/stocks.py
 !/update.py
 !/selfcheck.py

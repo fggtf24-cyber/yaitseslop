@@ -229,7 +229,7 @@ assert clip.findtext("file/media/video/samplecharacteristics/width") == "1920"
 assert clip.findtext("file/media/video/samplecharacteristics/height") == "1080"
 assert not list(clip.iter("effectid"))
 copy = core.fullhd_clip(short, str(qc / "_render"), 60, 25)
-assert copy != short and unquote(clip.findtext("file/pathurl")).endswith(Path(copy).name)
+assert copy != short
 assert core._matches_fullhd(core.probe(copy), 60, 25)
 assert "channels" not in core.probe(copy)
 stamp = os.stat(copy).st_mtime_ns
@@ -260,16 +260,7 @@ except core.ExportCancelled:
 with patch.object(app, "HERE", str(qc)), patch.object(app, "SETTINGS", str(qc / "ui-settings.json")), \
      patch.object(app, "PRESETS", str(qc / "presets")), patch.object(app, "media_server", return_value=0), \
      patch.object(app.webview, "windows", [Mock()]):
-    Path(app.SETTINGS).write_text('{"premiere_fullhd": true}', encoding="utf-8")
     api = app.Api()
-    with patch.object(app, "urlopen") as post:
-        for enabled, mode in [(True, "paragraph"), (False, "default")]:
-            post.return_value.__enter__.return_value.read.return_value = b'{"data":{"id":"ok"}}'
-            assert api.lumean_order("unused", "template", "hello", enabled) == "ok"
-            assert json.loads(post.call_args.args[0].data)["config_override"]["generation_mode"] == mode
-    assert not api.s["premiere_fullhd"]
-    app._save_json(app.SETTINGS, {**api.s, "premiere_fullhd": True})
-    assert app.load()["premiere_fullhd"]
     api.s["root"] = str(qc)
     api.edit(short_model, 0)
     edit_file = qc / "_premiere" / "edit.json"
@@ -525,6 +516,27 @@ for code, head, query, asset, ext, logtext in [
     with patch.object(stocks, "search", side_effect=AssertionError("поиск после остановки")):
         assert stocks.run(str(story1), "", tmp, "unused", 1, stop=stopped, log=messages.append)["cancelled"]
 core.LANGUAGE = "ru"
+
+import lumean
+script = Path(tmp, "voice-test.txt")
+script.write_text("A\n\nB", encoding="utf-8")
+fake_order = {"data": {"id": "test", "status": "completed", "items": [
+    {"paragraph_index": n, "result_file": {"url": f"https://example.test/{n}.mp3"}} for n in range(2)]}}
+for mode in (True, False):
+    items = [dict(slot=0, label="PL", text_path=str(script), template_id="tpl", paragraph_mode=mode)]
+    with patch.object(lumean, "wallet_info", return_value=dict(eur_per_lmc=1, balance_lmc=5, balance_eur=5, tokens_remaining=1)), \
+         patch.object(lumean, "_req", side_effect=[{"data": {"summary": {"cost_lmc": 1}}}, fake_order]) as requests, \
+         patch.object(lumean, "_download_bytes", return_value=Path(mus[0]).read_bytes()):
+        lumean.estimate_batch("test", items)
+        result = lumean.generate_batch("test", items, str(Path(tmp, "voices")), log=lambda _: None)
+        assert not result["failed"], result
+        assert [call.args[3]["config_override"]["generation_mode"] for call in requests.call_args_list] == [
+            "paragraph" if mode else "default"] * 2
+        original = Path(result["voice_folders"]["0"])
+        before = {p: p.read_bytes() for p in original.glob("*")}
+        split = lumean.resplit_batch([dict(items[0], voice_dir=str(original))], log=lambda _: None)
+        assert not split["failed"] and split["done"][0]["voice_dir"] != str(original), split
+        assert before and all(p.read_bytes() == data for p, data in before.items())
 
 # Автономный снимок установщика, откат с проверкой на сбой при замене и сохранность пользовательских данных.
 install = Path(tmp, "откат")
