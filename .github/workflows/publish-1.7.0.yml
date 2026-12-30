@@ -1,36 +1,34 @@
-name: Publish Yaitseslop 1.7.0
+name: Build Yaitseslop 1.7.0 installer
 on:
   push:
     branches: [release/publish-1.7.0]
 permissions:
   contents: write
 jobs:
-  publish:
+  installer:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: f99d697aed23069d7ab61aa3d55d90252e823212
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify release package
+      - name: Build and verify Windows installer
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD^) -ne 'f99d697aed23069d7ab61aa3d55d90252e823212') { throw 'Unexpected source revision' }
-          if ((Get-FileHash dist/Yaitseslop-1.7.0.zip).Hash -ne 'E74DFFC8331990791767236FA5CBE9570245A30AF9DAAD5A9FD1978696F38180') { throw 'Wrong archive' }
-          python -m zipfile -t dist/Yaitseslop-1.7.0.zip
-      - name: Build Windows installer if NSIS is installed
-        shell: pwsh
-        continue-on-error: true
-        run: |
+          if ((git rev-parse v1.7.0) -ne 'f99d697aed23069d7ab61aa3d55d90252e823212') { throw 'Unexpected release target' }
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE) { throw 'NSIS installation failed' }
           ./installer/build.ps1
-      - name: Publish release
+          $exe = Get-Item dist/Yaitseslop-Setup-1.7.0.exe
+          if ($exe.VersionInfo.ProductVersion -notmatch '^1\.7\.0(\.0)?$') { throw 'Wrong installer version' }
+          Get-FileHash $exe.FullName
+      - name: Attach installer
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $files = @('dist/Yaitseslop-1.7.0.zip')
-          if (Test-Path dist/Yaitseslop-Setup-1.7.0.exe) { $files += 'dist/Yaitseslop-Setup-1.7.0.exe' }
-          gh release create v1.7.0 @files --target f99d697aed23069d7ab61aa3d55d90252e823212 --title 'Яйцеслоп 1.7.0 — техническое обновление' --notes-file release-notes.md --latest
-          if ($LASTEXITCODE) { throw 'Release failed' }
+          gh release upload v1.7.0 dist/Yaitseslop-Setup-1.7.0.exe
+          if ($LASTEXITCODE) { throw 'Upload failed' }
           gh release view v1.7.0 --json url,assets,tagName,isDraft
